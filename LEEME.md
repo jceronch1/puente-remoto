@@ -1,0 +1,203 @@
+# Puente
+
+Escritorio remoto y copia de archivos entre equipos con Windows. Es un solo archivo, [Puente.exe](dist/Puente.exe), de 0,7 MB, que no se instala. Sirve para las dos partes: el equipo al que entras y el equipo desde el que entras.
+
+## Empezar en la misma red
+
+1. Copia `Puente.exe` a una carpeta fija de cada equipo y ábrelo en los dos. No está firmado, así que Windows puede avisar la primera vez: pulsa «Más información» y «Ejecutar de todas formas».
+2. En el equipo al que quieres entrar, si Windows pregunta por el cortafuegos, permite el acceso. Si es Puente quien avisa de que el cortafuegos no deja llegar a otros equipos, pulsa **Permitir**.
+3. En el otro equipo, escribe el **número de 9 cifras** que muestra el primero, pulsa **Conectar** y pon su contraseña temporal. También puedes elegirlo en «En esta red».
+
+El número de cada equipo es siempre el mismo, aunque cambie su dirección. Dentro de una misma red funciona sin configurar nada. Para usarlo desde otra, mira [Entrar desde Internet](#entrar-desde-internet).
+
+Mientras alguien está conectado, el equipo controlado enseña siempre un aviso con un botón para desconectarlo.
+
+## Copiar archivos sin abrir la pantalla
+
+1. Escribe el número del otro equipo y pulsa **Archivos** en lugar de **Conectar**. Si ya lo tienes en tu lista, pulsa la carpeta de su tarjeta.
+2. A la izquierda están las carpetas de este equipo y a la derecha las del otro. Selecciona lo que quieras y pulsa la flecha, o arrástralo de un lado a otro.
+
+Para algo rápido, arrastra los archivos desde el Explorador hasta la tarjeta del equipo: llegan a su escritorio.
+
+- Ni se ve la pantalla del otro equipo ni se desconecta a quien la esté usando. Pueden copiar hasta ocho equipos a la vez.
+- Si se corta la conexión, la copia sigue sola donde estaba. Si copias otra vez una carpeta, lo que ya está igual no se envía de nuevo.
+- Si algo no se puede copiar, se copia lo demás y se dice qué falta y por qué. Los enlaces a otras carpetas no se siguen.
+- En el otro equipo sale el aviso de que estás conectado. Allí se puede impedir en **Ajustes → Acceso a este equipo**, con «Ver, copiar y borrar archivos».
+- En un acceso directo sirve `Puente.exe --archivos` seguido del número.
+
+## Entrar cuando no hay nadie delante
+
+En el equipo al que quieres entrar, abre **Ajustes → Acceso a este equipo**:
+
+1. Pulsa **Poner contraseña…** y elige una permanente. La temporal cambia cada vez que se abre Puente.
+2. Pulsa **Instalar el servicio**. Permite entrar antes de iniciar sesión, manejar los avisos de administrador y usar Ctrl+Alt+Supr.
+
+Sin el servicio también puedes activar **Ajustes → Programa → Abrir Puente al iniciar sesión**. En ese caso solo podrás entrar con la sesión ya iniciada, y no podrás manejar las ventanas abiertas como administrador.
+
+El equipo tiene que estar encendido y no suspendido. Si admite el encendido por red, puedes encenderlo desde el menú de su tarjeta, estando en su misma red.
+
+## Entrar desde Internet
+
+El número también sirve desde fuera de tu red. Hay dos maneras que no necesitan instalar nada y se activan en **Ajustes → Por Internet**, en los dos equipos. Puedes tener las dos a la vez: Puente usa la que funcione.
+
+### Sin cuentas ni servidores
+
+1. En los dos equipos, activa **Usar los números también por Internet**. En la ventana principal es el enlace **Usarlo también desde Internet**.
+2. Conecta o copia archivos con el número, igual que en casa.
+
+Los equipos se localizan en la red pública de BitTorrent, se abren paso por los routers sin cambiar nada en ellos y se conectan directamente. En esa red se ve la dirección de Internet de tu equipo, pero no su número ni su nombre. No todas las redes lo permiten: en el trabajo, pregunta antes.
+
+No hay servidor de reserva, así que no funciona siempre. Puede fallar con datos móviles, en redes de empresa y con algunos operadores. En ese caso Puente lo dice y te ofrece Tailscale.
+
+### Con Tailscale
+
+Tailscale es un servicio de otra empresa, gratis para uso personal. Si no se puede abrir un camino directo, los datos pasan cifrados por sus servidores, así que conecta casi siempre. No hay que instalar nada: Puente ya sabe entrar en su red.
+
+1. Activa **Usar Tailscale en este equipo** y pulsa **Iniciar sesión en el navegador…**.
+2. Haz lo mismo en el otro equipo, con la misma cuenta. Desde entonces el número funciona en los dos.
+
+- Solo hay que iniciar sesión una vez en cada equipo. Al desactivarlo, el equipo sale de tu cuenta.
+- Cada 180 días Tailscale pide entrar otra vez. [Se evita en su página web](https://tailscale.com/kb/1028/key-expiry), en **Machines**, con **Disable key expiry** en el menú de ese equipo.
+- Los dos equipos tienen que usar la misma versión de Puente.
+- Si ya tienes Tailscale instalado, Puente usa ese mientras esté en marcha. En el equipo al que entres sin nadie delante, activa en él **Preferences → Run unattended**: si no, [se desconecta al reiniciar](https://tailscale.com/kb/1088/run-unattended).
+
+Si tienes instalado el servicio de Puente, las dos cosas se activan en sus ajustes, que piden permiso de administrador.
+
+### Con uno de tus PC como servidor
+
+Es la manera de AnyDesk y RustDesk, pero con un servidor tuyo. Por él solo pasan datos cifrados, que no puede leer.
+
+1. En un PC que suela estar encendido, activa **Ajustes → Por Internet → Usar este PC como servidor**. Puede ser el mismo al que quieres entrar. Puente pide al router que abra el puerto TCP 21910.
+2. Cuando diga «En marcha», copia el código `puente://…` y pégalo en **Ajustes → Por Internet** del otro PC.
+3. Desde entonces, el número de cada equipo sirve desde cualquier sitio.
+
+El código lleva la clave de tu servidor, así que no lo compartas. Con él se puede usar el servidor, pero no entrar en tus equipos sin su contraseña.
+
+- **El router no deja abrir el puerto.** Activa UPnP en él, o abre tú el puerto TCP 21910 hacia ese PC y escribe tu dirección en **Dirección de este PC desde Internet**.
+- **Puente dice que tu router no tiene una dirección pública propia.** Ese PC no puede ser el servidor: pon uno en otro sitio o usa Tailscale.
+- **Tu operador te cambia la dirección de vez en cuando.** Los demás equipos dejarían de encontrar el servidor. Se evita escribiendo ahí un nombre de DNS dinámico.
+
+### Con un servidor aparte
+
+En un Linux con systemd y Python 3.8 o posterior, copia [rele.py](rele/rele.py) y ejecuta:
+
+```bash
+sudo python3 rele.py --instalar
+```
+
+Queda siempre en marcha y muestra el código para tus equipos. En un PC con Windows, `.\Puente.exe --rele` hace de servidor mientras su ventana esté abierta.
+
+### Por dirección
+
+También puedes escribir la dirección del otro equipo en lugar de su número:
+
+| Manera | Qué hacer |
+|---|---|
+| Otra red privada, como WireGuard o ZeroTier | Conecta con la dirección que esa red da al otro equipo |
+| Puerto en el router | Activa **Ajustes → Por Internet → Abrir en el router el puerto de este equipo**, o abre tú el puerto TCP 21900 hacia ese equipo |
+
+## Durante la sesión
+
+| Teclas | Qué hacen |
+|---|---|
+| Ctrl+Alt+Intro | Pantalla completa |
+| Ctrl+Alt+Inicio | Ir a la barra de la sesión |
+| Ctrl+Alt+Fin | Ctrl+Alt+Supr en el otro equipo (necesita el servicio) |
+
+- **Ver** cambia el tamaño, la calidad y la fluidez.
+- **Acciones** tiene Ctrl+Alt+Supr, el administrador de tareas, el bloqueo y las opciones del teclado.
+- **Archivos** abre la misma ventana de copia, sin cerrar la pantalla.
+- El texto y las imágenes que copies en un equipo se pegan en el otro. Los archivos no: para eso está la ventana de archivos.
+- A pantalla completa, Alt+Tab y la tecla Windows van al otro equipo.
+
+## Seguridad
+
+- La contraseña no viaja por la red. Los dos extremos demuestran que la conocen (SRP-6a) y todo va cifrado con AES-256-GCM.
+- El número no es secreto y por sí solo no da acceso: siempre hace falta la contraseña.
+- Tras cinco fallos hay que esperar, cada vez más. Tras diez, la contraseña temporal cambia.
+- Si en la dirección de un equipo guardado contesta otro, Puente avisa antes de enviar nada.
+- En **Ajustes → Acceso a este equipo** puedes quitar el control, el portapapeles, los archivos o el sonido, o pedir confirmación en cada conexión.
+- Con los números por Internet, quien sepa el tuyo llega hasta la petición de contraseña, igual que con AnyDesk. Pon una permanente larga.
+- Nadie ha auditado el código y no hay segundo factor. Lo más prudente para dejar un equipo accesible desde Internet es usar solo Tailscale: ahí únicamente llegan los equipos de tu cuenta.
+
+## Rendimiento medido
+
+Medido con los dos extremos en el mismo PC (Ryzen AI MAX+ 395) y conexiones simuladas. Entre dos equipos reales cambiará.
+
+| Conexión, y retardo en cada sentido | Una ventana en movimiento | Página de texto desplazándose |
+|---|---|---|
+| Sin límite | 60 imágenes/s, 8 ms | 60 imágenes/s, 10 ms |
+| 50 Mb/s, 10 ms | 60 imágenes/s, 18 ms | 60 imágenes/s, 26 ms |
+| 20 Mb/s, 20 ms | 60 imágenes/s, 28 ms | 60 imágenes/s, 49 ms |
+| 6 Mb/s, 30 ms | 57 imágenes/s, 40 ms | 47 imágenes/s, 74 ms |
+| 2 Mb/s, 40 ms | 47 imágenes/s, 61 ms | 49 imágenes/s, 103 ms |
+| 0,7 Mb/s, 60 ms | 16 imágenes/s, 111 ms | 30 imágenes/s, 343 ms; pasados unos 10 segundos, 58 imágenes/s, 87 ms |
+
+Los milisegundos van de la captura en un equipo a la imagen en el otro. Con 2 Mb/s o menos, el movimiento se envía a la mitad de tamaño para que siga siendo fluido. Cuando la imagen se detiene, en todos los casos acaba siendo idéntica a la original.
+
+Copiar archivos no frena la pantalla: con una copia a 249 MB/s sigue a 60 imágenes/s. Por Internet sin servidores, en una línea simulada de 40 Mb/s copia a 4,4 MB/s. En reposo, el programa ocupa 38 MB de memoria y no usa procesador.
+
+## Límites
+
+- Entre dos PC reales funciona en la misma red, con la pantalla y la ventana de archivos. Lo demás se ha probado en un solo equipo con Windows 11, con los routers y las líneas simulados. Faltan por probar dos equipos en redes distintas, lo que necesita permiso de administrador (el servicio y el botón **Permitir** del cortafuegos), un servidor Linux de verdad, carpetas de OneDrive y tarjetas que no sean AMD. En Windows 10 debería funcionar, pero no lo he comprobado.
+- De la conexión por Internet, con la red pública de verdad solo he comprobado que los dos extremos se encuentran y que conectan por IPv6, los dos en el mismo PC. Entre dos redes distintas, y por IPv4, está probada con routers simulados.
+- La parte de Tailscale está escrita de nuevo a partir de su código publicado. La he probado contra su programa oficial, con un servidor de pruebas en este PC y routers simulados. Con su servicio de verdad solo he comprobado que da la página para iniciar sesión y que sus servidores de reserva admiten la conexión: falta probarla con una cuenta. Si te fallara, instala [Tailscale](https://tailscale.com/download/windows) en los dos equipos: Puente también lo usa.
+- Puente no admite las cuentas de Tailscale que exigen equipos firmados (Tailnet Lock), que es una opción apagada de serie.
+- Solo Windows de 64 bits, y se ve una pantalla cada vez.
+- El equipo controlado necesita un monitor conectado o un adaptador que lo simule.
+- No sirve bien para juegos que capturan el ratón.
+- En una wifi que pierda muchos paquetes habrá tirones.
+- Si cambia la dirección pública del PC que hace de servidor, hay que llevar el código nuevo a los demás, salvo que uses un nombre de DNS dinámico.
+
+## Si algo falla
+
+- **El equipo no aparece en la lista.** Comprueba que los dos estén en la misma red y que no sea una wifi de invitados. Prueba a escribir su dirección a mano.
+- **«En esta red no hay ningún equipo con el número…».** Comprueba que en el otro equipo esté abierto Puente, con esta versión y sin el aviso del cortafuegos. Si está en otra red, pulsa **Buscarlo por Internet**.
+- **«…no aparece ni en esta red ni por Internet».** En el otro equipo tiene que estar abierto Puente, con **Usar los números también por Internet** activado.
+- **«…los routers no dejan abrir un camino directo».** Activa Tailscale en los dos equipos, con la misma cuenta.
+- **Abres la versión nueva y sale la antigua, sin número.** La antigua seguía abierta: sal desde su icono, junto al reloj, y vuelve a abrir la nueva.
+- **«El equipo no responde».** Casi siempre es el cortafuegos: pulsa **Permitir** en el otro equipo.
+- **«Todo copiado menos…».** Suele ser un archivo abierto en otro programa. Ciérralo y pulsa la flecha circular de esa copia: solo se envía lo que falta.
+- **Windows lo borra o dice que es un virus.** Es una falsa alarma: Windows desconfía de los programas nuevos sin firmar, y más si manejan otro equipo. Comprueba en **Ajustes → Programa** que usas la versión 1.2, porque la 1.0 llevaba otro programa comprimido dentro, como hacen muchos virus. Si vuelve a pasar, [envía el archivo a Microsoft](https://www.microsoft.com/wdsi/filesubmission) como «Software developer» y elige «Incorrectly detected as malware/malicious». No desactives el antivirus.
+- **«…contesta por Tailscale, pero no deja conectar».** El otro equipo tiene una versión anterior de Puente: pon la misma en los dos.
+- **La imagen se ve, pero los clics no hacen nada en algunas ventanas.** Son ventanas abiertas como administrador: instala el servicio.
+- **Cualquier otra cosa.** El registro está en **Ajustes → Programa → Abrir la carpeta de datos y registro**.
+
+## Actualizar o quitar
+
+- Para actualizar, cierra Puente desde el menú de su icono junto al reloj y sustituye `Puente.exe`. Si vienes de la 1.1, borra `PuenteRed.exe`, que ya no se usa; la sesión de Tailscale se conserva. Usa la misma versión en los dos equipos: la necesitan para conectar por número, para Tailscale y para copiar archivos sin abrir la pantalla. Si tienes el servicio, pulsa después **Actualizar el servicio** en Ajustes.
+- Para quitarlo, desactiva Tailscale en Ajustes para que el equipo salga de tu cuenta, desinstala el servicio desde ahí mismo y borra `Puente.exe` y la carpeta `%LOCALAPPDATA%\Puente`. Si permitiste el acceso en el cortafuegos, borra también sus reglas: «Puente» si fue en el aviso de Windows, «Puente (escritorio remoto)» si fue en el de Puente.
+
+## Compilar y probar
+
+Se compila con el compilador de C# que ya trae Windows, sin instalar nada:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\compilar.ps1 -Pruebas
+```
+
+Y varias pruebas a la vez:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\probar.ps1 "red" "sesion numero" "sesion archivos" "sesion copias"
+```
+
+Cada vez que se compila sale un archivo distinto, desconocido para el antivirus. Por eso conviene copiar siempre el mismo a tus equipos, en lugar de compilar en cada uno.
+
+Las pruebas `nodo` y `tailscale` necesitan además dos programas de prueba, que no forman parte de Puente: el cliente oficial de Tailscale y una red de Tailscale entera dentro del PC. Se compilan con [Go](https://go.dev/dl), que descarga el resto:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\pruebas\red\compilar.ps1 -Go C:\go\bin\go.exe
+```
+
+| Carpeta | Qué contiene |
+|---|---|
+| `src\Video` | Captura, codificación, cuadros exactos y dibujo |
+| `src\Net` | Cifrado, contraseñas, números, servidor, router, conexión directa por Internet y Tailscale |
+| `src\Host` | El equipo controlado: permisos, envío de pantalla, ratón y teclado |
+| `src\Viewer` | El equipo desde el que se controla |
+| `src\Service` | Servicio de Windows y cortafuegos |
+| `src\Shared`, `src\Audio` | Archivos, portapapeles y sonido |
+| `src\UI`, `src\App` | Ventanas, ajustes y arranque |
+| `pruebas` | Pruebas automáticas; en `pruebas\red`, los programas para probar Tailscale |
+| `rele` | Servidor (relé) para Linux |

@@ -1,0 +1,91 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid.ColumnDefinitions><ColumnDefinition Width="318"/><ColumnDefinition/></Grid.ColumnDefinitions>
+
+  <!-- ==================== este equipo ==================== -->
+  <Border Background="{DynamicResource Side}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+    <DockPanel Margin="24,22,24,18">
+      <Button x:Name="Settings" DockPanel.Dock="Bottom" HorizontalAlignment="Left" Style="{DynamicResource ToolButton}" Margin="-10,12,0,0"/>
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,0,-14,0" Padding="0,0,14,0" Focusable="False">
+        <StackPanel>
+          <TextBlock x:Name="Computer" Style="{DynamicResource Heading}" TextTrimming="CharacterEllipsis"/>
+          <Grid Margin="0,6,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Ellipse x:Name="StateDot" Width="8" Height="8" Margin="1,6,8,0" VerticalAlignment="Top"/>
+            <TextBlock x:Name="StateText" Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource Dim}"/>
+          </Grid>
+
+          <StackPanel x:Name="Data" Margin="0,22,0,0">
+            <TextBlock Text="Número de este equipo" Style="{DynamicResource Small}"/>
+            <DockPanel Margin="0,1,0,0">
+              <Button x:Name="CopyId" DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE8C8;" ToolTip="Copiar el número" AutomationProperties.Name="Copiar el número"/>
+              <TextBlock x:Name="Id" FontFamily="{DynamicResource Mono}" FontSize="27" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+            <TextBlock x:Name="IdNote" Style="{DynamicResource Small}" Margin="0,2,0,0"/>
+            <Button x:Name="IdLink" Style="{DynamicResource Link}" HorizontalAlignment="Left" Margin="0,4,0,0"/>
+
+            <TextBlock Text="Contraseña temporal" Style="{DynamicResource Small}" Margin="0,16,0,0"/>
+            <DockPanel Margin="0,1,0,0">
+              <Button x:Name="NewPassword" DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE72C;" ToolTip="Crear otra contraseña" AutomationProperties.Name="Crear otra contraseña"/>
+              <Button x:Name="CopyPassword" DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE8C8;" ToolTip="Copiar la contraseña" AutomationProperties.Name="Copiar la contraseña"/>
+              <TextBlock x:Name="Password" FontFamily="{DynamicResource Mono}" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+            <TextBlock x:Name="PasswordNote" Style="{DynamicResource Small}" Margin="0,2,0,0"/>
+
+            <TextBlock Text="Dirección en esta red" Style="{DynamicResource Small}" Margin="0,16,0,0"/>
+            <DockPanel Margin="0,1,0,0">
+              <Button x:Name="CopyAddress" DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE8C8;" ToolTip="Copiar la dirección" AutomationProperties.Name="Copiar la dirección"/>
+              <TextBlock x:Name="Address" FontFamily="{DynamicResource Mono}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+
+            <StackPanel x:Name="PublicBlock" Margin="0,12,0,0">
+              <TextBlock Text="Dirección desde Internet" Style="{DynamicResource Small}"/>
+              <DockPanel Margin="0,1,0,0">
+                <Button x:Name="CopyPublic" DockPanel.Dock="Right" Style="{DynamicResource IconButton}" Content="&#xE8C8;" ToolTip="Copiar la dirección desde Internet" AutomationProperties.Name="Copiar la dirección desde Internet"/>
+                <TextBlock x:Name="Public" FontFamily="{DynamicResource Mono}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
+              <TextBlock x:Name="PublicNote" Style="{DynamicResource Small}"/>
+            </StackPanel>
+          </StackPanel>
+
+          <Border x:Name="Warning" Background="{DynamicResource WarnSoft}" CornerRadius="10" Padding="14,12" Margin="0,20,0,0" Visibility="Collapsed">
+            <StackPanel>
+              <TextBlock x:Name="WarningText" TextWrapping="Wrap" Foreground="{DynamicResource Text}"/>
+              <Button x:Name="WarningButton" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+            </StackPanel>
+          </Border>
+
+          <CheckBox x:Name="Enabled" Style="{DynamicResource Switch}" Content="Permitir conexiones" Margin="0,18,0,0"/>
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+  </Border>
+
+  <!-- ==================== otros equipos ==================== -->
+  <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+    <StackPanel Margin="34,28,26,26">
+      <TextBlock Text="Conectar a otro equipo" Style="{DynamicResource Title}"/>
+      <Grid Margin="0,16,8,0">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBox x:Name="To" MinHeight="44" FontSize="16" Tag="Número, nombre o dirección del equipo" AutomationProperties.Name="Número, nombre o dirección del equipo"/>
+        <Button x:Name="Go" Grid.Column="1" Style="{DynamicResource Primary}" MinHeight="44" Margin="10,0,0,0" Content="Conectar" ToolTip="Ver y manejar su pantalla"/>
+        <Button x:Name="GoFiles" Grid.Column="2" MinHeight="44" Margin="8,0,0,0" ToolTip="Copiar archivos entre los dos equipos, sin abrir la pantalla del otro" AutomationProperties.Name="Archivos"/>
+      </Grid>
+      <TextBlock x:Name="ToError" Foreground="{DynamicResource Bad}" TextWrapping="Wrap" Margin="2,8,8,0" Visibility="Collapsed"/>
+
+      <StackPanel x:Name="SavedBlock" Margin="0,30,0,0">
+        <TextBlock Text="Tus equipos" Style="{DynamicResource Heading}"/>
+        <WrapPanel x:Name="Saved" Margin="0,10,0,0"/>
+      </StackPanel>
+
+      <StackPanel Margin="0,24,0,0">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock x:Name="NearTitle" Text="En esta red" Style="{DynamicResource Heading}" VerticalAlignment="Center"/>
+          <Button x:Name="Search" Style="{DynamicResource IconButton}" Content="&#xE72C;" FontSize="13" Width="30" Height="30" MinHeight="30" Margin="6,1,0,0" ToolTip="Buscar otra vez" AutomationProperties.Name="Buscar otra vez"/>
+          <ContentControl x:Name="Searching" Margin="8,0,0,0" Focusable="False" VerticalAlignment="Center"/>
+        </StackPanel>
+        <WrapPanel x:Name="Found" Margin="0,8,0,0"/>
+        <TextBlock x:Name="NoneFound" Foreground="{DynamicResource Dim}" TextWrapping="Wrap" MaxWidth="560" HorizontalAlignment="Left" Margin="0,2,8,0"/>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</Grid>
