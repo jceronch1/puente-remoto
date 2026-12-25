@@ -1,3 +1,7 @@
 # Programas de prueba, que se compilan en cada equipo
 pruebas/dist/
 pruebas/red/dist/
+
+# Android: salida intermedia y clave privada para las actualizaciones
+android/build/
+android/.signing/

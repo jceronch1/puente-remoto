@@ -1,5 +1,7 @@
 # Puente
 
+**Desde un celular Android** puedes [instalar Puente.apk](dist/Puente.apk) y manejar este PC con el mismo número y la misma contraseña, también con datos móviles. Los gestos y lo demás están en la [guía del celular](android/README.md). El resto de esta guía describe la versión de Windows.
+
 Escritorio remoto y copia de archivos entre equipos con Windows. Es un solo archivo, [Puente.exe](dist/Puente.exe), de 0,7 MB, que no se instala. Sirve para las dos partes: el equipo al que entras y el equipo desde el que entras.
 
 ## Empezar
@@ -206,3 +208,4 @@ powershell -ExecutionPolicy Bypass -File .\pruebas\red\compilar.ps1 -Go C:\go\bi
 | `src\UI`, `src\App` | Ventanas, ajustes y arranque |
 | `pruebas` | Pruebas automáticas; en `pruebas\red`, los programas para probar Tailscale |
 | `rele` | Servidor (relé) para Linux |
+| `android` | Aplicación para Android y sus pruebas |

@@ -1,14 +1,26 @@
 # Puente
 
-Escritorio remoto y copia de archivos entre equipos con Windows, al estilo de AnyDesk o RustDesk. Te conectas con un número de 9 cifras y una contraseña. Es un solo archivo de 0,7 MB, sin instalación ni cuentas obligatorias.
+Controla un PC desde Android o Windows con el número del equipo y una contraseña. Entre equipos Windows también puedes copiar archivos. El programa de PC ocupa 0,7 MB y funciona sin instalación.
 
-**[Descargar Puente.exe](https://github.com/jceronch1/puente-remoto/raw/main/dist/Puente.exe)** · [Guía completa](LEEME.md)
+**[Puente para Android](https://github.com/jceronch1/puente-remoto/raw/main/dist/Puente.apk)** · **[Puente para Windows](https://github.com/jceronch1/puente-remoto/raw/main/dist/Puente.exe)** · [Guía de Windows](LEEME.md)
+
+## Manejar el PC desde Android
+
+Abre Puente en el PC y activa **Permitir conexiones**. Instala [Puente.apk](https://github.com/jceronch1/puente-remoto/raw/main/dist/Puente.apk) en un celular con Android 8 o posterior, escribe el número de 9 cifras y la contraseña que muestra el PC y pulsa **Conectar**. Es igual en la misma red que desde otra, también con datos móviles.
+
+<img src="imagenes/android-inicio.png" width="22%" alt="Puente en el celular: número del PC, contraseña y botón Conectar"> <img src="imagenes/android-sesion.png" width="75%" alt="El escritorio del PC en el celular en horizontal, con la fila de atajos y la barra de controles">
+
+*Los datos de las imágenes son de ejemplo.*
+
+Algunas redes no permiten la conexión directa. En ese caso, prueba con otra o usa tu propio servidor de Puente. [Guía de Android, gestos y compilación](android/README.md).
+
+## Puente para Windows
 
 ![Ventana principal, con el número y la contraseña de este equipo y la lista de los demás](imagenes/principal.png)
 
 *Los nombres, los números y la contraseña de la imagen son de ejemplo.*
 
-## Qué hace
+### Qué hace
 
 - Ver y manejar otro PC, con sonido y portapapeles compartido.
 - Copiar archivos y carpetas en los dos sentidos, también sin abrir la pantalla. Si se corta, la copia sigue donde estaba.
@@ -16,7 +28,7 @@ Escritorio remoto y copia de archivos entre equipos con Windows, al estilo de An
 - En las redes que no lo permitan, conectar con Tailscale o con un servidor tuyo.
 - Entrar sin nadie delante, con una contraseña permanente y un servicio de Windows opcional.
 
-## Instalación
+### Instalación
 
 Hace falta Windows 11 de 64 bits. En Windows 10 debería funcionar, pero no está comprobado.
 
@@ -71,7 +83,7 @@ Los pasos de cada una están en la [guía](LEEME.md#entrar-desde-internet).
 
 ## Estado
 
-Funciona entre dos PC en la misma red, y entre redes distintas ha conectado directamente por IPv6. Por IPv4 solo está probada con routers simulados, y la parte de Tailscale, contra su programa oficial en un solo PC, pero todavía no con una cuenta real. El resto está en [Límites](LEEME.md#límites), y los problemas habituales, en [Si algo falla](LEEME.md#si-algo-falla).
+Funciona entre dos PC en la misma red, y entre redes distintas ha conectado directamente por IPv6. Por IPv4 solo está probada con routers simulados, y la parte de Tailscale, contra su programa oficial en un solo PC, pero todavía no con una cuenta real. La APK ya ha funcionado en un celular. Con datos móviles, que se pueda conectar depende de la operadora. El resto está en [Límites](LEEME.md#límites), y los problemas habituales, en [Si algo falla](LEEME.md#si-algo-falla).
 
 ## Compilar
 

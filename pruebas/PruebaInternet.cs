@@ -1,10 +1,14 @@
 // Conexion propia por Internet. Sin opciones, todo ocurre en una red simulada dentro de este equipo. Con "publica" usa la red
-// de verdad, con un numero al azar, para ver como responde y como es el router de esta red.
+// de verdad, con un numero al azar, para ver como responde y como es el router de esta red. Con "movil" llama la aplicacion de
+// Android (android\tests\internet.ps1).
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using System.Threading;
 using Puente.Net;
 using Puente.Viewer;
@@ -18,6 +22,11 @@ namespace Puente.Pruebas
         public static int Run(string[] args)
         {
             string what = args.Length > 0 ? args[0] : "";
+            if (what == "movil")
+            {
+                java = args[1]; clases = args[2]; args = args.Skip(3).ToArray(); what = args[0];
+                if (what == "casos") { MobileCases(args.Length > 1 ? args[1] : ""); return PruebaRed.Finish(); }
+            }
             if (what == "publica") Public();
             if (what == "real") Real(args.Contains("6"), args.Contains("4"));
             if (what == "reposo") Resting();
@@ -187,6 +196,13 @@ namespace Puente.Pruebas
                 {
                     double t = Clock.Ms;
                     bool ready = PruebaSesion.Until(15000, () => s.Internet.State == InternetHost.Phase.Ready); double up = Clock.Ms - t; t = Clock.Ms;
+                    if (java != null)
+                    {
+                        using (var m = new Movil(() => net.Abrir(c), c.Ip6 != null, Dht.TestEntrances, s, s.TemporaryPassword, expected ? "" : "espera=camino directo"))
+                            Check(name + ": " + m.Fin(expected ? patience + 15000 : 30000), ready && m.Bien);
+                        Datagrams.TestOpen = null; Dht.TestEntrances = null;
+                        return;
+                    }
                     using (var v = new PruebaSesion.View(s.Settings.DeviceId, s.TemporaryPassword, a => { a.Internet = true; a.Find = n => null; }))
                     {
                         bool on = v.WaitActive(expected ? patience : 26000);
@@ -417,6 +433,196 @@ namespace Puente.Pruebas
             }
         }
 
+        // ------------------------------------------------------------ la aplicacion de Android
+
+        static string java, clases;
+
+        // La parte de la aplicacion que no depende de Android, ejecutada con Java. Sus datagramas pasan por un puerto local, cada uno
+        // con la direccion del otro extremo delante, y salen por la red que se quiera: la simulada o la de verdad.
+        sealed class Movil : IDisposable
+        {
+            readonly Socket local = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp); readonly Func<Datagrams> abrir;
+            readonly Dictionary<int, Datagrams> puertos = new Dictionary<int, Datagrams>(); readonly Process p; readonly List<string> dicho = new List<string>();
+            volatile bool fin;
+
+            public Movil(Func<Datagrams> abrir, bool six, List<Ep> entradas, Host.HostServer pc, string clave, string mas) : this(abrir, six, entradas, pc.Settings.DeviceId, clave, mas) { }
+            public Movil(Func<Datagrams> abrir, bool six, List<Ep> entradas, string numero, string clave, string mas)
+            {
+                this.abrir = abrir; local.Bind(new IPEndPoint(IPAddress.Loopback, 0)); local.ReceiveBufferSize = 1 << 20;
+                Util.Start("pasarela", ThreadPriority.AboveNormal, Salen);
+                var i = new ProcessStartInfo(java, string.Format("-Dfile.encoding=UTF-8 -cp \"{0}\" es.puente.Interop internet pasarela={1} numero={2} \"clave={3}\" {4} {5} {6}",
+                    clases, ((IPEndPoint)local.LocalEndPoint).Port, numero, clave, six ? "six=1" : "", entradas == null ? "" : "entradas=" + string.Join(",", entradas.Select(e => e.Address + ":" + e.Port)), string.Join(" ", mas.Split('|').Select(x => "\"" + x + "\""))));
+                i.UseShellExecute = false; i.CreateNoWindow = true; i.RedirectStandardOutput = i.RedirectStandardError = true; i.StandardOutputEncoding = Encoding.UTF8;
+                p = Process.Start(i);
+                DataReceivedEventHandler h = (o, e) => { if (!string.IsNullOrEmpty(e.Data)) lock (dicho) dicho.Add(e.Data); };
+                p.OutputDataReceived += h; p.ErrorDataReceived += h; p.BeginOutputReadLine(); p.BeginErrorReadLine();
+            }
+
+            void Salen()
+            {
+                var b = new byte[2048]; EndPoint de = new IPEndPoint(IPAddress.Any, 0);
+                while (!fin)
+                {
+                    int n; try { n = local.ReceiveFrom(b, ref de); } catch (SocketException) { continue; } catch (ObjectDisposedException) { return; }
+                    var a = (IPEndPoint)de; Datagrams d;
+                    if (!puertos.TryGetValue(a.Port, out d))
+                    {
+                        puertos[a.Port] = d = abrir(); var vuelta = new IPEndPoint(IPAddress.Loopback, a.Port);
+                        d.Received = delegate(Ep f, byte[] x, int m)
+                        {
+                            byte[] at = f.Compact(); var c = new byte[1 + at.Length + m]; c[0] = (byte)at.Length; Buffer.BlockCopy(at, 0, c, 1, at.Length); Buffer.BlockCopy(x, 0, c, 1 + at.Length, m);
+                            try { local.SendTo(c, vuelta); } catch (SocketException) { } catch (ObjectDisposedException) { }
+                        };
+                    }
+                    var data = new byte[n - 1 - b[0]]; Buffer.BlockCopy(b, 1 + b[0], data, 0, data.Length);
+                    d.Send(Ep.Compact(b, 1, b[0] == 18), data, data.Length);
+                }
+            }
+
+            public bool Bien { get { return p.HasExited && p.ExitCode == 0; } }
+            public bool Dice(string que, int ms) { return PruebaSesion.Until(ms, () => { lock (dicho) return dicho.Exists(x => x.Contains(que)) || p.HasExited; }) && Dicho.Contains(que); }
+            public string Dicho { get { lock (dicho) return string.Join("; ", dicho); } }
+            public string Fin(int ms) { if (p.WaitForExit(ms)) p.WaitForExit(); else return "no termina. " + Dicho; return Dicho; }
+            public void Dispose() { fin = true; if (!p.HasExited) try { p.Kill(); } catch (InvalidOperationException) { } local.Close(); foreach (Datagrams d in puertos.Values) d.Dispose(); }
+        }
+
+        // Lo ultimo que escribe la prueba al manejar el equipo ha llegado a su teclado.
+        static bool Typed() { return PruebaSesion.TakeInputs().Any(i => i.Type == 1 && (i.Key.Flags & Native.Win32.KEY_UNICODE) != 0 && i.Key.Scan == 0x20AC); }
+
+        static void MobileCases(string only)
+        {
+            PruebaSesion.Prepare(); Log.Console = Environment.GetEnvironmentVariable("PUENTE_LOG") != null; const string Clave = "Clave larga 2026";
+            Action<RedSimulada.Casa> calle = c => { c.Subida = 8; c.Bajada = 25; c.Retardo = 35; c.Variacion = 12; c.Perdida = 0.01; }; // datos moviles
+            Func<Mundo, string, string, Movil> desde = (m, clave, mas) => new Movil(() => m.Net.Abrir(m.Llama), false, m.Entradas, m.Host, clave, mas);
+            var all = new Action[]
+            {
+                delegate
+                {
+                    using (var m = new Mundo(null, calle)) { m.Abrir(); using (var a = desde(m, Clave, "mide=1")) Check("con datos móviles: " + a.Fin(45000), a.Bien && Typed()); }
+                },
+                delegate
+                {
+                    using (var m = new Mundo())
+                    {
+                        m.Abrir();
+                        using (var a = desde(m, "no es", "espera=contraseña no es correcta")) Check("contraseña mal puesta: " + a.Fin(30000), a.Bien);
+                        using (var a = new Movil(() => m.Net.Abrir(m.Llama), false, m.Entradas, "123456789", "x", "espera=no aparece ni en esta red ni por Internet")) Check("un número que no tiene nadie: " + a.Fin(30000), a.Bien);
+                    }
+                },
+                delegate
+                {
+                    using (var m = new Mundo())
+                    {
+                        m.Abrir(); m.Llama.Cortada = true;
+                        using (var a = desde(m, Clave, "espera=desde aquí no se le puede buscar")) Check("sin conexión: " + a.Fin(30000), a.Bien);
+                    }
+                },
+                delegate
+                {
+                    using (var m = new Mundo())
+                    {
+                        m.Abrir();
+                        using (var a = desde(m, Clave, "sigue=1"))
+                        {
+                            Check("conecta y se queda", a.Dice("DENTRO", 20000)); int n = 0;
+                            foreach (int s in new[] { 4, 10 })
+                            {
+                                m.Llama.Cortada = true; Thread.Sleep(s * 1000); PruebaSesion.TakeInputs(); m.Llama.Cortada = false; double t = Clock.Ms;
+                                bool back = a.Dice("VUELVE " + ++n, 20000); t = Clock.Ms - t;
+                                Check(string.Format("{0} s sin cobertura: la imagen vuelve sola en {1:0.0} s y se puede manejar. {2}", s, t / 1000, a.Dicho), back && PruebaSesion.Until(2000, Typed));
+                            }
+                        }
+                    }
+                },
+                delegate
+                {
+                    using (var m = new Mundo())
+                    {
+                        m.Abrir();
+                        using (var a = desde(m, Clave, "sigue=1|paciencia=3000"))
+                        {
+                            Check("conecta y se queda", a.Dice("DENTRO", 20000)); m.Llama.Cortada = true; double t = Clock.Ms; bool end = a.Dice("FIN", 45000);
+                            Check(string.Format("si la cobertura no vuelve, al final lo dice, en {0:0.0} s: {1}", (Clock.Ms - t) / 1000, a.Dicho), end && a.Dicho.Contains("Se ha perdido la conexión"));
+                            Check("y el PC queda libre", PruebaSesion.Until(20000, () => m.Host.Session == null));
+                        }
+                    }
+                },
+                delegate
+                {
+                    using (var m = new Mundo())
+                    {
+                        m.Abrir();
+                        using (var a = desde(m, Clave, "sigue=1"))
+                        {
+                            Check("conecta y se queda", a.Dice("DENTRO", 20000)); m.Llama.Cortada = true; Thread.Sleep(9000); m.Host.Settings.SetPermanentPassword("Otra larga 2027"); m.Host.Settings.Save(); m.Llama.Cortada = false;
+                            bool end = a.Dice("FIN", 20000); Check("si la contraseña cambia durante un corte, no insiste: " + a.Dicho, end && a.Dicho.Contains("La contraseña no es correcta"));
+                        }
+                    }
+                },
+                delegate
+                {
+                    using (var m = new Mundo())
+                    {
+                        m.Abrir();
+                        using (var a = desde(m, Clave, "sigue=1|casa=" + m.Host.Port))
+                            Check("al salir de casa pasa de la red local a Internet: " + (a.Dice("VUELVE 1", 30000) ? "" : "no vuelve. ") + a.Dicho, a.Dicho.Contains("VUELVE 1 por otro camino") && PruebaSesion.Until(2000, Typed));
+                    }
+                },
+                delegate
+                {
+                    using (var m = new Mundo())
+                    {
+                        m.Abrir();
+                        using (var a = desde(m, Clave, "sigue=1"))
+                        {
+                            Check("conecta y se queda", a.Dice("DENTRO", 20000)); double t = Clock.Ms; m.Host.Disconnect(); bool end = a.Dice("FIN", 8000);
+                            Check(string.Format("si se corta desde el PC, se entera en {0:0.0} s: {1}", (Clock.Ms - t) / 1000, a.Dicho), end);
+                        }
+                    }
+                },
+                delegate
+                {
+                    using (var m = new Mundo())
+                    {
+                        m.Abrir();
+                        foreach (int ms in new[] { 900, 1500, 2300 })
+                            using (var a = desde(m, Clave, "cancela=" + ms)) Check("cancelar a los " + ms + " ms: " + a.Fin(30000), a.Bien);
+                        Check("el PC sigue libre", PruebaSesion.Until(20000, () => m.Host.Session == null && m.Host.Sessions.Count == 0));
+                    }
+                },
+                delegate
+                {
+                    using (var m = new Mundo())
+                    {
+                        m.Abrir();
+                        using (var a = desde(m, Clave, "red=" + Discovery.TestPort)) Check("si está en la misma red, no sale a Internet: " + a.Fin(30000), a.Bien);
+                    }
+                },
+                delegate
+                {
+                    using (var m = new Mundo(null, calle))
+                    {
+                        m.Abrir();
+                        using (var a = desde(m, Clave, "mide=1")) { a.Dice("entra", 20000); PruebaSesion.Pattern.Noise = true; Check("con toda la pantalla cambiando sin parar: " + a.Fin(45000), a.Bien); }
+                    }
+                },
+                delegate
+                {
+                    // Lo recordado de la red publica: la segunda vez entra sin las entradas conocidas.
+                    string memoria = Path.Combine(PruebaSesion.Folder, "movil.bin");
+                    using (var m = new Mundo())
+                    {
+                        m.Abrir();
+                        using (var a = desde(m, Clave, "memoria=" + memoria)) Check("recuerda equipos de la red pública: " + a.Fin(30000), a.Bien && new FileInfo(memoria).Length > 4 * 26);
+                        using (var a = new Movil(() => m.Net.Abrir(m.Llama), false, new List<Ep> { new Ep(IPAddress.Parse("203.9.113.9"), 6881) }, m.Host, Clave, "memoria=" + memoria)) Check("y con ellos basta la próxima vez: " + a.Fin(30000), a.Bien);
+                        byte[] roto = File.ReadAllBytes(memoria); new Random(7).NextBytes(roto); File.WriteAllBytes(memoria, roto);
+                        using (var a = desde(m, Clave, "memoria=" + memoria)) Check("si el archivo se daña, no molesta: " + a.Fin(30000), a.Bien);
+                    }
+                },
+            };
+            try { int k; if (int.TryParse(only, out k)) all[k](); else all.ToList().ForEach(x => x()); } finally { PruebaSesion.CleanUp(); }
+        }
+
         // Un puerto de verdad con una sola clase de direcciones.
         sealed class Family : Datagrams
         {
@@ -445,6 +651,7 @@ namespace Puente.Pruebas
                         for (int i = 0; i < 2 && ready; i++)
                         {
                             t = Clock.Ms;
+                            if (java != null) { using (var m = new Movil(() => new Family(f), f, null, s, s.TemporaryPassword, "")) Check("IPv" + (v6 ? 6 : 4) + ": " + m.Fin(45000), m.Bien); continue; }
                             using (var v = new PruebaSesion.View(s.Settings.DeviceId, s.TemporaryPassword, a => { a.Internet = true; a.Find = n => null; }))
                             {
                                 bool on = v.WaitActive(25000);
