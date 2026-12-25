@@ -89,6 +89,23 @@ namespace Puente.Video
             return list;
         }
 
+        /// <summary>Hasta maxTiles baldosas cambiadas, se muevan o no, por turno: sin video, todo va por aqui.</summary>
+        public List<TileRect> TakeWaiting(int maxTiles)
+        {
+            var list = new List<TileRect>();
+            lock (gate)
+                for (int n = 0; n < Count && maxTiles > 0 && waitingCount > 0; n++)
+                {
+                    int i = cursor;
+                    cursor = cursor + 1 == Count ? 0 : cursor + 1;
+                    if (!waiting[i]) continue;
+                    waiting[i] = false; waitingCount--; maxTiles--;
+                    if (!exact[i]) { exact[i] = true; inexact--; }
+                    Add(list, i);
+                }
+            return list;
+        }
+
         // Lo que cambia sin parar, junto con todo lo que ha cambiado a la vez y lo toca: una ventana que se arrastra
         // debe ir entera en el mismo fotograma, tambien el borde que avanza. Devuelve cuantas baldosas son.
         int FindMoving()

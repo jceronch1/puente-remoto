@@ -68,7 +68,7 @@ Los pasos de cada una están en la [guía](LEEME.md#entrar-desde-internet).
 
 ## Estado
 
-Funciona entre dos PC en la misma red. La conexión entre redes distintas está probada con routers simulados, y la parte de Tailscale, contra su programa oficial en un solo PC, pero todavía no con una cuenta real. El resto está en [Límites](LEEME.md#límites), y los problemas habituales, en [Si algo falla](LEEME.md#si-algo-falla).
+Funciona entre dos PC en la misma red, y entre redes distintas ha conectado directamente por IPv6. Por IPv4 solo está probada con routers simulados, y la parte de Tailscale, contra su programa oficial en un solo PC, pero todavía no con una cuenta real. El resto está en [Límites](LEEME.md#límites), y los problemas habituales, en [Si algo falla](LEEME.md#si-algo-falla).
 
 ## Compilar
 

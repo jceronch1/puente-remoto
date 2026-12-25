@@ -61,6 +61,8 @@ namespace Puente.Viewer
         public List<ScreenInfo> Screens { get; private set; }
         public int CurrentScreen { get; private set; }
         public HostStatus Status { get; private set; }
+        /// <summary>Lo que ha dicho el otro equipo al cambiar de estado; casi siempre, nada.</summary>
+        public string StatusText { get; private set; }
         /// <summary>El primer intento fallo por la contrasena: conviene pedirla otra vez.</summary>
         public bool PasswordRejected { get; private set; }
         /// <summary>En esa direccion contesta un equipo distinto del guardado.</summary>
@@ -89,7 +91,7 @@ namespace Puente.Viewer
         public RemoteClient(Access access, ViewOptions options, VideoPlayer player)
         {
             this.access = access; this.options = options; this.player = player;
-            Detail = ""; RouteText = ""; Screens = new List<ScreenInfo>();
+            Detail = ""; RouteText = ""; StatusText = ""; Screens = new List<ScreenInfo>();
             Files = new FileClient();
             if (player != null) { player.Ack = SendAck; player.NeedKey = delegate { Post(Packet.Create(Msg.NeedKey)); }; }
             else { options.Audio = options.Clipboard = false; options.Fps = 5; options.Quality = QualityMode.Light; } // lo que haria un equipo con una version anterior
@@ -352,9 +354,12 @@ namespace Puente.Viewer
                 case Msg.Welcome: OnWelcome(HostInfo.Read(p.Read())); break;
                 case Msg.Monitors: { int current; Screens = ScreenInfo.ReadList(p.Read(), out current); CurrentScreen = current; Raise(); break; }
                 case Msg.Status:
-                    Status = (HostStatus)p.Read().U8();
-                    if (Status == HostStatus.AwaitingApproval) Set(Phase.Waiting, ""); else Raise();
+                {
+                    Reader r = p.Read(); var s = (HostStatus)r.U8();
+                    StatusText = r.Str(512); Status = s;
+                    if (s == HostStatus.AwaitingApproval) Set(Phase.Waiting, ""); else Raise();
                     break;
+                }
                 case Msg.Bye: OnBye((ByeReason)p.Read().U8()); break;
             }
         }

@@ -40,7 +40,7 @@ namespace Puente.Net
         public const byte FileRequest = 110, FileReply = 111, FileData = 112;
     }
 
-    public enum HostStatus : byte { Normal = 0, AwaitingApproval = 1, SecureDesktop = 2, NoScreen = 3, ControlDenied = 4 }
+    public enum HostStatus : byte { Normal = 0, AwaitingApproval = 1, SecureDesktop = 2, NoScreen = 3, ControlDenied = 4, /* no consigue enviar la pantalla; el texto dice por que */ Trouble = 5 }
 
     public enum ByeReason : byte { Closed = 0, Replaced = 1, Rejected = 2, ShuttingDown = 3, Error = 4, NoFiles = 5 }
 

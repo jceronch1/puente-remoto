@@ -249,6 +249,8 @@ namespace Puente.Video
             Ctx.UpdateSubresource(dst, 0, (IntPtr)(&b), data, pitch, 0);
         }
 
+        public bool Alive { get { return Device != null && Device.GetDeviceRemovedReason() >= 0; } }
+
         /// <summary>Lanza una excepcion si la tarjeta grafica se ha reiniciado o desconectado.</summary>
         public void CheckAlive()
         {

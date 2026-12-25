@@ -41,6 +41,7 @@ namespace Puente.UI
         readonly List<string> dropped = new List<string>();
         string password = "";
         bool ready, everActive, lost, closing, finished, fullScreen, sized, refreshQueued, menuOpen, fit, typedPassword, extrasPending;
+        bool hostFails; // el otro equipo lo intenta sin parar y no consigue enviar video
         WindowState before;
         double barUntil, wakingUntil, rate;
         int systemKeys, keyboardMode;
@@ -520,10 +521,12 @@ namespace Puente.UI
                 else if (client.Phase == Phase.Active && !OnlyFiles)
                 {
                     bool service = client.Host.Service;
-                    switch (client.Status)
+                    if (hostFails && client.Status != HostStatus.Trouble) text = "Al otro equipo le falla el codificador de vídeo y solo llegan trozos de su pantalla. Pon en él Puente 1.3 o posterior, que sabe seguir con otro.";
+                    else switch (client.Status)
                     {
                         case HostStatus.SecureDesktop: text = "El otro equipo muestra una pantalla protegida (bloqueo, inicio de sesión o permiso de administrador)." + (service ? "" : " Para verla desde aquí hace falta instalar en él el servicio de Puente."); break;
                         case HostStatus.NoScreen: text = "El otro equipo no tiene ninguna pantalla conectada."; break;
+                        case HostStatus.Trouble: text = "El otro equipo no consigue enviar su pantalla: " + client.StatusText; break;
                         case HostStatus.ControlDenied: text = "La ventana activa del otro equipo se abrió como administrador y Windows no deja manejarla desde aquí. Con el servicio de Puente instalado en él, sí se puede."; break;
                         default: if (!client.CanControl) text = "Solo puedes mirar: el otro equipo no permite usar el ratón ni el teclado."; break;
                     }
@@ -548,6 +551,8 @@ namespace Puente.UI
             root.Get<Ellipse>("InfoDot").SetResourceReference(Shape.FillProperty, color);
             if (Txt("InfoText").Text != text) Txt("InfoText").Text = text;
             Btn("Info").IsEnabled = active || everActive;
+            bool fails = active && surface.Player != null && surface.Player.HostFails;
+            if (fails != hostFails) { hostFails = fails; UpdateNotice(); }
             if (infoPopup.IsOpen) UpdateInfo(); else if (client != null) rate = rate * 0.7 + client.TakeRate() * 0.3;
             if (barPopup.IsOpen && !menuOpen && !infoPopup.IsOpen && !popupPlace.IsMouseOver && !bar.IsKeyboardFocusWithin && Clock.Ms > barUntil) barPopup.IsOpen = false;
         }

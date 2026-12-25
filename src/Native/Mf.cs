@@ -39,6 +39,8 @@ namespace Puente.Native
         public const int E_STREAM_CHANGE = unchecked((int)0xC00D6D61);
         public const int E_NOTACCEPTING = unchecked((int)0xC00D36B5);
         public const int E_SHUTDOWN = unchecked((int)0xC00D3E85);
+        public const int E_NO_EVENTS = unchecked((int)0xC00D3E80);
+        public const int EVENT_NO_WAIT = 1;
         public const int E_NO_MORE_TYPES = unchecked((int)0xC00D36B9);
 
         public const int MSG_FLUSH = 0, MSG_DRAIN = 1, MSG_SET_D3D_MANAGER = 2;

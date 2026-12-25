@@ -19,7 +19,12 @@ namespace Puente.Pruebas
     {
         public static string Folder;
         static PatternCapture pattern;
+        public static PatternCapture Pattern { get { return pattern; } }
         static bool quiet; // las imagenes nuevas nacen quietas
+        public static bool Quiet { set { quiet = value; } }
+        static int cardFaults;
+        /// <summary>Las siguientes veces que se abra la pantalla falla la tarjeta grafica.</summary>
+        public static int CardFaults { get { return cardFaults; } set { cardFaults = value; } }
         static int width = 1920, height = 1080;
         static readonly List<Win32.INPUT> inputs = new List<Win32.INPUT>();
         static Action<Win32.INPUT> onInput;
@@ -44,7 +49,11 @@ namespace Puente.Pruebas
             Puente.Shared.Folders.TestDesktop = Path.Combine(Folder, "escritorio"); Directory.CreateDirectory(Puente.Shared.Folders.TestDesktop); // en el de verdad no se deja nada
             Discovery.TestPort = PruebaRed.FreeUdpPort(); // uno por proceso: ni se cruzan entre si ni con el Puente del usuario
             RouterPort.TestTarget = NoRouter;
-            ScreenSender.TestSource = delegate(Gpu g) { var p = new PatternCapture(g, width, height, 60); p.Moving = !quiet; pattern = p; return p; };
+            ScreenSender.TestSource = delegate(Gpu g)
+            {
+                if (cardFaults > 0) { cardFaults--; throw new NativeException("Fallo simulado de la tarjeta", TransformadorSimulado.E_FAIL); }
+                var p = new PatternCapture(g, width, height, 60); p.Moving = !quiet; pattern = p; return p;
+            };
             InputInjector.TestSink = delegate(Win32.INPUT[] list)
             {
                 Action<Win32.INPUT> h = onInput;
@@ -100,7 +109,7 @@ namespace Puente.Pruebas
             return true;
         }
         /// <summary>Milisegundos hasta que la imagen es identica, o -1.</summary>
-        static double UntilSame(View v, int ms)
+        public static double UntilSame(View v, int ms)
         {
             double t = Clock.Ms;
             while (Clock.Ms - t < ms) { if (Same(v)) return Clock.Ms - t; Thread.Sleep(30); }
@@ -542,6 +551,12 @@ namespace Puente.Pruebas
                     case "rele": PruebaRele.Run(args.Skip(1).ToArray()); break;
                     case "numero": PruebaNumero.Run(); break;
                     case "router": PruebaRouter.Run(); break;
+                    case "codificador": PruebaCodificador.Run(args.Skip(1).ToArray()); break;
+                    case "fallos": PruebaCodificador.Faults(); break;
+                    case "equipo":
+                        if (args.Length > 2) PruebaCodificador.Use(args.Contains("solo") ? Manera.NoArranca : (Manera?)null, new[] { (Manera)Enum.Parse(typeof(Manera), args[2]) });
+                        PruebaVersiones.Host(args[1]); break;
+                    case "visor": if (args.Contains("averiado")) PruebaVersiones.Broken(args[1]); else PruebaVersiones.Viewer(args[1], args.Contains("fallo")); break;
                     default: Console.WriteLine("sesion basica|acceso|lenta [mbps/ms ...]|variable [grande]"); return 2;
                 }
             }

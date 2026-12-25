@@ -48,6 +48,12 @@ namespace Puente
         public Packet Raw(byte[] b, int offset, int count) { Reserve(count); Buffer.BlockCopy(b, offset, Data, Size, count); Size += count; return this; }
         public Packet Blob(byte[] b) { I32(b.Length); return Raw(b, 0, b.Length); }
         public Packet Str(string s) { return Blob(Encoding.UTF8.GetBytes(s ?? "")); }
+        /// <summary>Texto recortado a lo que admite quien lo lee, que rechaza los mas largos.</summary>
+        public Packet Str(string s, int maxBytes)
+        {
+            while (Encoding.UTF8.GetByteCount(s) > maxBytes) s = s.Substring(0, s.Length - 1);
+            return Str(s);
+        }
 
         // --- Stream
         public override void Write(byte[] b, int offset, int count) { Raw(b, offset, count); }

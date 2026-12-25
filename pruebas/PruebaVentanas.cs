@@ -677,6 +677,44 @@ namespace Puente.Pruebas
             Console.WriteLine("  «" + Get<TextBlock>(off, "PanelText").Text + "»");
             Shot(off, "sesion-apagado");
             off.Close(); Wait(6000, () => shell.Sessions.Count == 0);
+
+            Faulty(shell, book);
+        }
+
+        // Al otro equipo le falla el codificador, y al rato la tarjeta entera: la imagen sigue y la ventana dice que pasa.
+        static void Faulty(Shell shell, AddressBook book)
+        {
+            Console.WriteLine("Sesión con un equipo al que le falla la tarjeta");
+            MfEncoder.TestForget();
+            MfEncoder.TestEncoders = delegate(bool hardware, List<IMFActivate> all) { return hardware ? new List<IMFActivate> { new ActivadorSimulado(all[0], "Intel® Quick Sync Video H.264 Encoder MFT", Manera.FallaAlRecoger) } : all; };
+            using (HostServer host = PruebaSesion.NewHost("averiado", x => { x.AllowAudio = false; }))
+            {
+                string address = "127.0.0.1:" + host.Port;
+                shell.Connect(address); SessionWindow w = shell.Sessions[0];
+                Wait(5000, () => Get<FrameworkElement>(w, "Form").IsVisible && w.Surface.Player != null);
+                Get<PasswordBox>(w, "Secret").Password = host.TemporaryPassword; Click(w, "Enter");
+                Check("la imagen llega igual", Wait(10000, () => w.Client != null && w.Client.Phase == Phase.Active && w.Surface.Visibility == Visibility.Visible && w.Surface.Player.Stats().ExactShare > 0.6));
+                Pump(1500); FrameworkElement card = w.InfoCard(); Shot(card, "sesion-detalles-fallo");
+                string codec = Texts(card).Find(t => t.StartsWith("Codifica:")) ?? "";
+                Console.WriteLine("  «" + codec.Replace("\r", "").Replace("\n", " / ") + "»");
+                Check("los detalles dicen qué codificador usa y cuál ha fallado", codec.StartsWith("Codifica: H264 Encoder MFT") && codec.Contains("Intel® Quick Sync Video H.264 Encoder MFT"));
+
+                PruebaSesion.CardFaults = 12; PruebaSesion.Pattern.Lose = true;
+                Check("si no consigue enviar nada, se avisa", Wait(8000, () => Get<FrameworkElement>(w, "Notice").IsVisible && Get<TextBlock>(w, "NoticeText").Text.StartsWith("El otro equipo no consigue enviar su pantalla: ")));
+                Console.WriteLine("  «" + Get<TextBlock>(w, "NoticeText").Text + "»"); Shot(w, "sesion-averiada");
+                Check("y al recuperarse desaparece", Wait(15000, () => !Get<FrameworkElement>(w, "Notice").IsVisible) && w.Surface.Player.Stats().Fps > 0);
+
+                // Como hacian las versiones anteriores: vuelve siempre al codificador que falla.
+                MfEncoder.TestEncoders = delegate(bool hardware, List<IMFActivate> all) { MfEncoder.TestForget(); return new List<IMFActivate> { new ActivadorSimulado(all[0], "Averiado", Manera.FallaAlRecoger) }; };
+                PruebaSesion.CardFaults = 1; PruebaSesion.Pattern.Lose = true;
+                Check("si el otro equipo insiste sin conseguirlo, dice que hay que actualizarlo", Wait(9000, () => Get<FrameworkElement>(w, "Notice").IsVisible && Get<TextBlock>(w, "NoticeText").Text.Contains("Pon en él Puente 1.3")));
+                Shot(w, "sesion-actualizar");
+                MfEncoder.TestEncoders = null; MfEncoder.TestForget();
+                Check("y si llega vídeo, el aviso se quita", Wait(9000, () => !Get<FrameworkElement>(w, "Notice").IsVisible && w.Surface.Player.Stats().Fps > 0));
+                w.Close(); Wait(6000, () => shell.Sessions.Count == 0);
+                SavedHost saved = book.Find(address); if (saved != null) book.Hosts.Remove(saved);
+            }
+            MfEncoder.TestEncoders = null; MfEncoder.TestForget();
         }
 
         // Escribir el numero del otro equipo, su contrasena y dentro.

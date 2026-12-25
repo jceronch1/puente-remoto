@@ -12,10 +12,16 @@ namespace Puente.Video
     /// <summary>Entrega un fotograma codificado. El receptor debe devolver data a Pool cuando termine.</summary>
     public delegate void EncodedHandler(long time, bool key, byte[] data, int length);
 
+    /// <summary>El codificador no sirve o ha dejado de servir. La tarjeta grafica puede seguir bien: se continua con otro.</summary>
+    public sealed class EncoderException : Exception { public EncoderException(string message, Exception inner) : base(message, inner) { } }
+
     public sealed unsafe class MfEncoder : IDisposable
     {
         static Guid iidTransform = typeof(IMFTransform).GUID;
         static Guid iidTexture = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
+
+        /// <summary>Solo para pruebas: recibe los codificadores de este equipo (por hardware o no) y devuelve los que se usaran.</summary>
+        public static Func<bool, List<IMFActivate>, List<IMFActivate>> TestEncoders;
 
         readonly Codec codec;
         readonly int width, height, fps;
@@ -33,37 +39,49 @@ namespace Puente.Video
         bool providesSamples;
         volatile bool closing;
         volatile Exception failure;
+        volatile int progress, delivered;
+        bool renegotiated; double askAt; // tras cambiar de formato: cuando pedir la imagen si no vuelve a avisar (0 = no toca)
         byte[] header = new byte[0];
         int minQp = 20;
+        string id;
 
         public string Name { get; private set; }
         public bool Hardware { get; private set; }
         public int Bitrate { get; private set; }
         /// <summary>Fotogramas entregados al codificador que aun no han salido.</summary>
         public int Pending { get { lock (gate) return pending.Count; } }
-        public Exception Failure { get { return failure; } }
+        /// <summary>Cambia cada vez que el codificador avanza: admite una imagen o entrega otra.</summary>
+        public int Progress { get { return progress; } }
 
         MfEncoder(Codec codec, int width, int height, int fps, EncodedHandler output)
         {
             this.codec = codec; this.width = width; this.height = height; this.fps = fps; this.output = output;
         }
 
-        /// <summary>Crea el mejor codificador disponible; devuelve null si no hay ninguno del tipo pedido.</summary>
-        public static MfEncoder Create(Gpu gpu, Codec codec, int width, int height, int fps, int bitrate, bool hardware, EncodedHandler output)
+        /// <summary>
+        /// Crea el mejor codificador disponible; devuelve null si no hay ninguno del tipo pedido. En skipped anota los que no se
+        /// usan porque fallan, y por que.
+        /// </summary>
+        public static MfEncoder Create(Gpu gpu, Codec codec, int width, int height, int fps, int bitrate, bool hardware, EncodedHandler output, List<string> skipped)
         {
             MF.Startup();
-            foreach (IMFActivate a in Enumerate(gpu, codec, hardware))
+            List<IMFActivate> all = Enumerate(gpu, codec, hardware);
+            foreach (IMFActivate a in TestEncoders == null ? all : TestEncoders(hardware, all))
             {
                 var e = new MfEncoder(codec, width, height, fps, output);
                 try
                 {
-                    e.Init(gpu, a, bitrate, hardware);
+                    e.Identify(gpu, a, hardware);
+                    string fault = FaultOf(e.id);
+                    if (fault != null) { skipped.Add(fault); e.Dispose(); continue; }
+                    e.Init(gpu, bitrate);
                     Log.Info("Codificador: " + e.Name + " " + width + "x" + height + "@" + fps + " " + bitrate / 1000 + " kb/s");
                     return e;
                 }
                 catch (Exception ex)
                 {
                     Log.Warn("Codificador descartado (" + e.Name + "): " + ex.Message);
+                    skipped.Add("«" + e.Name + "»: " + ex.Message);
                     e.Dispose();
                 }
             }
@@ -94,27 +112,51 @@ namespace Puente.Video
                 catch (EntryPointNotFoundException) { hr = -1; }
                 finally { if (attrs != null) Marshal.ReleaseComObject(attrs); }
             }
+            // Los Windows 10 mas antiguos no dejan elegir la tarjeta y dan los codificadores de todas.
+            bool any = hardware && hr < 0;
             if (hr < 0) hr = MF.MFTEnumEx(MF.CatVideoEncoder, flags, IntPtr.Zero, (IntPtr)(&type), out list, out count);
             if (hr < 0 || list == IntPtr.Zero) return result;
             for (int i = 0; i < count; i++)
             {
                 IntPtr p = Marshal.ReadIntPtr(list, i * IntPtr.Size);
-                result.Add((IMFActivate)Marshal.GetObjectForIUnknown(p));
+                var a = (IMFActivate)Marshal.GetObjectForIUnknown(p);
                 Marshal.Release(p);
+                if (any && IsFromOther(VendorOf(a), gpu.VendorId)) Free(a); else result.Add(a);
             }
             Marshal.FreeCoTaskMem(list);
             return result;
         }
 
-        void Init(Gpu gpu, IMFActivate a, int bitrate, bool hardware)
-        {
-            activate = a; Hardware = hardware; Bitrate = bitrate;
-            var name = new char[256];
-            int n;
-            Guid key = MF.FRIENDLY_NAME;
-            Name = a.GetString(ref key, name, name.Length, out n) >= 0 ? new string(name, 0, n) : "codificador";
-            HR.Check(a.ActivateObject(ref iidTransform, out mft), "Activar codificador");
+        /// <summary>Fabricante de la tarjeta de un codificador, como "VEN_10DE"; vacio si no lo dice.</summary>
+        public static string VendorOf(IMFActivate a) { return Text(a, MF.VENDOR_ID) ?? ""; }
 
+        /// <summary>El codificador es de una tarjeta de otro fabricante: no puede leer las imagenes de esta.</summary>
+        public static bool IsFromOther(string vendor, int gpuVendor)
+        {
+            int v;
+            return gpuVendor != 0 && vendor.StartsWith("VEN_", StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(vendor.Substring(4), System.Globalization.NumberStyles.HexNumber, null, out v) && v != gpuVendor;
+        }
+
+        static string Text(IMFActivate a, Guid key)
+        {
+            var t = new char[256]; int n;
+            return a.GetString(ref key, t, t.Length, out n) >= 0 ? new string(t, 0, n) : null;
+        }
+
+        void Identify(Gpu gpu, IMFActivate a, bool hardware)
+        {
+            activate = a; Hardware = hardware;
+            Name = Text(a, MF.FRIENDLY_NAME) ?? "codificador";
+            id = Name + "|" + (hardware ? gpu.Luid : 0) + "|" + codec + "|" + width + "x" + height;
+        }
+
+        void Init(Gpu gpu, int bitrate)
+        {
+            Bitrate = bitrate;
+            HR.Check(activate.ActivateObject(ref iidTransform, out mft), "Activar codificador");
+
+            Guid key;
             IMFAttributes attrs;
             bool async = false;
             if (mft.GetAttributes(out attrs) >= 0 && attrs != null)
@@ -126,7 +168,7 @@ namespace Puente.Video
                 key = MF.API_LOW_LATENCY; attrs.SetUINT32(ref key, 1);
                 Marshal.ReleaseComObject(attrs);
             }
-            if (hardware) HR.Check(mft.ProcessMessage(MF.MSG_SET_D3D_MANAGER, gpu.ManagerPtr), "El codificador no acepta Direct3D 11");
+            if (Hardware) HR.Check(mft.ProcessMessage(MF.MSG_SET_D3D_MANAGER, gpu.ManagerPtr), "El codificador no acepta Direct3D 11");
 
             var ins = new int[1]; var outs = new int[1];
             if (mft.GetStreamIDs(1, ins, 1, outs) >= 0) { inId = ins[0]; outId = outs[0]; }
@@ -257,18 +299,26 @@ namespace Puente.Video
         /// <summary>Codifica una textura NV12. Devuelve falso si el codificador sigue ocupado tras la espera.</summary>
         public bool SubmitTexture(IntPtr texture, long time, bool key, int timeoutMs)
         {
-            IMFMediaBuffer buffer;
-            if (!credits.Wait(timeoutMs)) { ThrowIfFailed(); return false; }
-            HR.Check(MF.MFCreateDXGISurfaceBuffer(ref iidTexture, texture, 0, 0, out buffer), "MFCreateDXGISurfaceBuffer");
+            Check();
+            if (events != null && !credits.Wait(timeoutMs)) { Check(); return false; }
+            bool taken;
             try
             {
-                int max;
-                if (buffer.GetMaxLength(out max) >= 0) buffer.SetCurrentLength(max);
-                Feed(buffer, time, key);
+                IMFMediaBuffer buffer;
+                HR.Check(MF.MFCreateDXGISurfaceBuffer(ref iidTexture, texture, 0, 0, out buffer), "MFCreateDXGISurfaceBuffer");
+                try
+                {
+                    int max;
+                    if (buffer.GetMaxLength(out max) >= 0) buffer.SetCurrentLength(max);
+                    taken = Feed(buffer, time, key);
+                    if (events == null) while (ReadOutput()) { }
+                    else if (!taken) credits.Release(); // la imagen que pidio sigue pendiente
+                }
+                finally { Marshal.ReleaseComObject(buffer); }
             }
-            finally { Marshal.ReleaseComObject(buffer); }
-            ThrowIfFailed();
-            return true;
+            catch (NativeException e) { throw Broken(e); }
+            Check();
+            return taken;
         }
 
         /// <summary>Codifica planos NV12 en memoria (codificador por software, sincrono).</summary>
@@ -289,10 +339,12 @@ namespace Puente.Video
                 Feed(buffer, time, key);
                 while (ReadOutput()) { }
             }
+            catch (NativeException e) { throw Broken(e); }
             finally { Marshal.ReleaseComObject(buffer); }
         }
 
-        void Feed(IMFMediaBuffer buffer, long time, bool key)
+        // Devuelve falso si el codificador, aunque habia pedido otra imagen, todavia no la admite.
+        bool Feed(IMFMediaBuffer buffer, long time, bool key)
         {
             IMFSample sample;
             HR.Check(MF.MFCreateSample(out sample), "MFCreateSample");
@@ -305,16 +357,61 @@ namespace Puente.Video
                 lock (gate) pending.Enqueue(time);
                 int hr = mft.ProcessInput(inId, sample, 0);
                 if (hr == MF.E_NOTACCEPTING && events == null) { while (ReadOutput()) { } hr = mft.ProcessInput(inId, sample, 0); }
+                if (hr == MF.E_NOTACCEPTING && events != null) { Forget(time); return false; }
                 HR.Check(hr, "ProcessInput");
+                progress++;
+                return true;
             }
             finally { Marshal.ReleaseComObject(sample); }
         }
 
-        void ThrowIfFailed()
+        void Forget(long time)
         {
-            Exception f = failure;
-            if (f != null) throw new InvalidOperationException("El codificador ha fallado: " + f.Message, f);
+            lock (gate) for (int n = pending.Count; n > 0; n--) { long t = pending.Dequeue(); if (t != time) pending.Enqueue(t); }
         }
+
+        /// <summary>Lanza el error si el codificador ha fallado en su propio hilo.</summary>
+        public void Check() { Exception f = failure; if (f != null) throw Broken(f); }
+
+        /// <summary>Quien lo usa se ha cansado de esperarlo.</summary>
+        public void GiveUp() { throw Broken(new TimeoutException("no entrega imágenes")); }
+
+        EncoderException Broken(Exception e) { return new EncoderException("«" + Name + "»: " + e.Message, e); }
+
+        // ------------------------------------------------------------ los que fallan
+
+        sealed class Fault { public double At, Until; public int Points; public string Why; }
+        static readonly Dictionary<string, Fault> faults = new Dictionary<string, Fault>();
+        const int Out = 3;
+        const double RestMs = 30 * 60000;
+
+        /// <summary>
+        /// Anota un fallo. El que aun no ha entregado ninguna imagen queda apartado a la primera, o a la segunda si no es seguro que
+        /// la culpa sea suya; el que funcionaba, al tercer tropiezo en poco tiempo. Media hora despues se le da otra oportunidad.
+        /// </summary>
+        public void Blame(Exception e, bool sure)
+        {
+            if (!sure && delivered == 0 && Pending == 0) return; // ni siquiera estaba trabajando
+            lock (faults)
+            {
+                Fault f; double now = Clock.Ms;
+                if (!faults.TryGetValue(id, out f) || now - f.At > 60000) faults[id] = f = new Fault();
+                f.At = now; f.Why = e is EncoderException ? e.Message : "«" + Name + "»: " + e.Message;
+                f.Points += delivered > 0 ? 1 : sure ? Out : Out - 1;
+                if (f.Points < Out) return;
+                f.Until = now + RestMs;
+                Log.Warn("Codificador apartado durante media hora: " + f.Why);
+            }
+        }
+
+        // Por que esta apartado, o null si se puede usar.
+        static string FaultOf(string id)
+        {
+            lock (faults) { Fault f; return faults.TryGetValue(id, out f) && Clock.Ms < f.Until ? f.Why : null; }
+        }
+
+        /// <summary>Solo para pruebas: olvida los fallos anteriores.</summary>
+        public static void TestForget() { lock (faults) faults.Clear(); }
 
         // ------------------------------------------------------------ salida
 
@@ -325,19 +422,24 @@ namespace Puente.Video
                 while (!closing)
                 {
                     IMFMediaEvent ev;
-                    int hr = events.GetEvent(0, out ev);
+                    int hr = events.GetEvent(askAt > 0 ? MF.EVENT_NO_WAIT : 0, out ev);
                     if (hr == MF.E_SHUTDOWN || closing) return;
+                    if (hr == MF.E_NO_EVENTS)
+                    {
+                        if (Clock.Ms < askAt) Thread.Sleep(1); else { askAt = 0; ReadOutput(); }
+                        continue;
+                    }
                     HR.Check(hr, "GetEvent");
                     int type, status;
                     ev.GetEventType(out type);
                     ev.GetStatus(out status);
-                    Marshal.ReleaseComObject(ev);
+                    Free(ev);
                     HR.Check(status, "Evento del codificador");
                     if (type == MF.EV_NEED_INPUT) credits.Release();
-                    else if (type == MF.EV_HAVE_OUTPUT) ReadOutput();
+                    else if (type == MF.EV_HAVE_OUTPUT) { askAt = 0; ReadOutput(); }
                 }
             }
-            catch (Exception e) { if (!closing) { failure = e; Log.Error("Codificador", e); } }
+            catch (Exception e) { if (!closing) failure = e; } // lo recoge Check
         }
 
         bool ReadOutput()
@@ -363,7 +465,18 @@ namespace Puente.Video
                 try
                 {
                     if (hr == MF.E_NEED_MORE_INPUT) return false;
-                    if (hr == MF.E_STREAM_CHANGE) { Renegotiate(); continue; }
+                    if (hr == MF.E_STREAM_CHANGE)
+                    {
+                        Renegotiate();
+                        if (events == null) continue;
+                        // Los de la tarjeta grafica avisan otra vez cuando la imagen esta lista en el formato nuevo. Pedirla antes es
+                        // un error (E_UNEXPECTED), y dejaba sin video a los que cambian de formato nada mas empezar. Por si alguno
+                        // no avisa, se le pide un poco despues.
+                        renegotiated = true; askAt = Clock.Ms + 100;
+                        return false;
+                    }
+                    // Con tanto aviso, puede que aun no haya nada. Si no llega a haberlo, lo nota quien espera la imagen.
+                    if (hr == HR.E_UNEXPECTED && renegotiated) return false;
                     HR.Check(hr, "ProcessOutput");
                     if (data.Sample == IntPtr.Zero) return false;
                     if (own != null) Deliver(own);
@@ -427,10 +540,15 @@ namespace Puente.Video
                     Marshal.Copy(p, result, extra, len);
                 }
                 finally { buffer.Unlock(); }
+                if (closing) { Pool.Return(result); return; } // el flujo ya es otro
+                delivered++; progress++;
                 output(time, key, result, total);
             }
             finally { Marshal.ReleaseComObject(buffer); }
         }
+
+        // Los codificadores simulados de las pruebas son objetos normales, no de COM.
+        static void Free(object o) { if (o != null && Marshal.IsComObject(o)) Marshal.ReleaseComObject(o); }
 
         public void Dispose()
         {
@@ -439,8 +557,8 @@ namespace Puente.Video
             if (activate != null) activate.ShutdownObject();
             credits.Release();
             if (pump != null && Thread.CurrentThread != pump) pump.Join(2000);
-            if (mft != null) { Marshal.FinalReleaseComObject(mft); mft = null; api = null; events = null; }
-            if (activate != null) { Marshal.ReleaseComObject(activate); activate = null; }
+            if (mft != null) { if (Marshal.IsComObject(mft)) Marshal.FinalReleaseComObject(mft); mft = null; api = null; events = null; }
+            if (activate != null) { Free(activate); activate = null; }
         }
     }
 

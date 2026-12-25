@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Puente.Native;
 
 namespace Puente.Video
@@ -29,6 +30,7 @@ namespace Puente.Video
         int ringAt;
         IntPtr planeY, planeYRtv, planeUv, planeUvRtv, stagingY, stagingUv;
         MfEncoder encoder;
+        readonly List<string> skipped = new List<string>();
         bool hasPrevious, disposed;
         byte[] rowBuffer = new byte[4096 * 3 + 1];
 
@@ -36,9 +38,17 @@ namespace Puente.Video
         public int StreamHeight { get; private set; }
         public Codec Codec { get; private set; }
         public int Fps { get; private set; }
-        public string EncoderName { get { return encoder == null ? "" : encoder.Name; } }
+        /// <summary>El codificador en uso y, si no es el primero que se eligio, por que no.</summary>
+        public string EncoderName
+        {
+            get { return (encoder == null ? "sin vídeo, solo imagen exacta" : encoder.Name + (encoder.Hardware ? "" : ", con el procesador")) + (skipped.Count == 0 ? "" : ". Falla " + string.Join("; ", skipped)); }
+        }
         public bool HardwareEncoder { get { return encoder != null && encoder.Hardware; } }
+        /// <summary>Falso si no funciona ningun codificador: la pantalla se envia solo con baldosas exactas.</summary>
+        public bool CanEncode { get { return encoder != null; } }
+        public bool HasImage { get { return hasPrevious; } }
         public int Pending { get { return encoder == null ? 0 : encoder.Pending; } }
+        public int EncoderProgress { get { return encoder == null ? 0 : encoder.Progress; } }
         public IntPtr Target { get { return current; } }
         public IntPtr TargetRtv { get { return currentRtv; } }
 
@@ -80,19 +90,29 @@ namespace Puente.Video
             StreamWidth = Math.Max(128, (int)Math.Round(Width * scale / 2) * 2);
             StreamHeight = Math.Max(128, (int)Math.Round(Height * scale / 2) * 2);
 
+            skipped.Clear();
             if (allowHardware)
-                encoder = MfEncoder.Create(gpu, codec, StreamWidth, StreamHeight, fps, bitrate, true, output);
-            if (encoder != null) { CreateRing(); return; }
+                encoder = MfEncoder.Create(gpu, codec, StreamWidth, StreamHeight, fps, bitrate, true, output, skipped);
+            if (encoder != null)
+            {
+                try { CreateRing(); return; }
+                catch (NativeException e)
+                {
+                    gpu.CheckAlive();
+                    Log.Warn("La tarjeta no puede preparar imágenes para el codificador: " + e.Message);
+                    skipped.Add("«" + encoder.Name + "»: " + e.Message);
+                    ReleaseEncoder();
+                }
+            }
 
-            // Por software: H.264 siempre esta disponible; se limita el tamano para no saturar el procesador.
+            // Por software: H.264 casi siempre esta disponible; se limita el tamano para no saturar el procesador.
             Codec = Codec.H264;
             double soft = Math.Min(1, Math.Min(1920.0 / StreamWidth, 1200.0 / StreamHeight));
             StreamWidth = (int)Math.Round(StreamWidth * soft / 2) * 2;
             StreamHeight = (int)Math.Round(StreamHeight * soft / 2) * 2;
             Fps = Math.Min(fps, 30);
-            encoder = MfEncoder.Create(gpu, Codec.H264, StreamWidth, StreamHeight, Fps, bitrate, false, output);
-            if (encoder == null) throw new InvalidOperationException("Este Windows no tiene ningún codificador H.264 (¿edición N sin el paquete multimedia?)");
-            CreatePlanes();
+            encoder = MfEncoder.Create(gpu, Codec.H264, StreamWidth, StreamHeight, Fps, bitrate, false, output, skipped);
+            if (encoder != null) CreatePlanes(); else Log.Warn("No funciona ningún codificador: la pantalla se envía sin vídeo");
         }
 
         void CreateRing()
@@ -197,6 +217,11 @@ namespace Puente.Video
             gpu.Draw(uv, 0, 0, StreamWidth / 2, StreamHeight / 2, gpu.PsChroma, previousSrv);
         }
 
+        /// <summary>Lanza el error si el codificador ha fallado en su propio hilo.</summary>
+        public void CheckEncoder() { if (encoder != null) encoder.Check(); }
+        public void GiveUpEncoder() { if (encoder != null) encoder.GiveUp(); }
+        public void BlameEncoder(Exception e, bool sure) { if (encoder != null) encoder.Blame(e, sure); }
+
         public void SetMinQp(int qp) { if (encoder != null) encoder.SetMinQp(qp); }
         public void SetBitrate(int bitrate) { if (encoder != null) encoder.SetBitrate(bitrate); }
 
@@ -261,7 +286,13 @@ namespace Puente.Video
 
         void ReleaseEncoder()
         {
-            if (encoder != null) { encoder.Dispose(); encoder = null; }
+            if (encoder != null)
+            {
+                // Con el controlador averiado, cerrar el codificador puede no volver nunca: se deja atras en lugar de pararlo todo.
+                Thread closing = Util.Start("Cierre del codificador", ThreadPriority.AboveNormal, encoder.Dispose);
+                encoder = null;
+                if (!closing.Join(3000)) Log.Warn("El codificador no termina de cerrarse");
+            }
             if (ring != null)
             {
                 foreach (Surface s in ring) if (s != null) { Gpu.Release(ref s.Y); Gpu.Release(ref s.Uv); Gpu.Release(ref s.Texture); }

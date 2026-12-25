@@ -139,8 +139,9 @@ Copiar archivos no frena la pantalla: con una copia a 249 MB/s sigue a 60 imáge
 
 ## Límites
 
-- Entre dos PC reales funciona en la misma red, con la pantalla y la ventana de archivos. Lo demás se ha probado en un solo equipo con Windows 11, con los routers y las líneas simulados. Faltan por probar dos equipos en redes distintas, lo que necesita permiso de administrador (el servicio y el botón **Permitir** del cortafuegos), un servidor Linux de verdad, carpetas de OneDrive y tarjetas que no sean AMD. En Windows 10 debería funcionar, pero no lo he comprobado.
-- De la conexión por Internet, con la red pública de verdad solo he comprobado que los dos extremos se encuentran y que conectan por IPv6, los dos en el mismo PC. Entre dos redes distintas, y por IPv4, está probada con routers simulados.
+- Entre dos PC reales funciona en la misma red, con la pantalla y la ventana de archivos. Lo demás se ha probado en un solo equipo con Windows 11, con los routers y las líneas simulados. Faltan por probar lo que necesita permiso de administrador (el servicio y el botón **Permitir** del cortafuegos), un servidor Linux de verdad y carpetas de OneDrive. En Windows 10 debería funcionar, pero no lo he comprobado.
+- La conexión directa por Internet ha funcionado entre dos PC en redes distintas, por IPv6. Por IPv4 solo está probada con routers simulados.
+- De las tarjetas gráficas, la única probada a fondo es una AMD. Las demás se han probado simulando cómo trabajan y cómo fallan sus codificadores de vídeo.
 - La parte de Tailscale está escrita de nuevo a partir de su código publicado. La he probado contra su programa oficial, con un servidor de pruebas en este PC y routers simulados. Con su servicio de verdad solo he comprobado que da la página para iniciar sesión y que sus servidores de reserva admiten la conexión: falta probarla con una cuenta. Si te fallara, instala [Tailscale](https://tailscale.com/download/windows) en los dos equipos: Puente también lo usa.
 - Puente no admite las cuentas de Tailscale que exigen equipos firmados (Tailnet Lock), que es una opción apagada de serie.
 - Solo Windows de 64 bits, y se ve una pantalla cada vez.
@@ -158,14 +159,15 @@ Copiar archivos no frena la pantalla: con una copia a 249 MB/s sigue a 60 imáge
 - **Abres la versión nueva y sale la antigua, sin número.** La antigua seguía abierta: sal desde su icono, junto al reloj, y vuelve a abrir la nueva.
 - **«El equipo no responde».** Casi siempre es el cortafuegos: pulsa **Permitir** en el otro equipo.
 - **«Todo copiado menos…».** Suele ser un archivo abierto en otro programa. Ciérralo y pulsa la flecha circular de esa copia: solo se envía lo que falta.
-- **Windows lo borra o dice que es un virus.** Es una falsa alarma: Windows desconfía de los programas nuevos sin firmar, y más si manejan otro equipo. Comprueba en **Ajustes → Programa** que usas la versión 1.2, porque la 1.0 llevaba otro programa comprimido dentro, como hacen muchos virus. Si vuelve a pasar, [envía el archivo a Microsoft](https://www.microsoft.com/wdsi/filesubmission) como «Software developer» y elige «Incorrectly detected as malware/malicious». No desactives el antivirus.
+- **Del otro equipo solo se ven algunos trozos y lo demás está negro.** Pasa con la versión 1.2 si falla el codificador de vídeo de la tarjeta gráfica del otro equipo. Pon la 1.3 en ese equipo, que es el que envía la imagen: si un codificador falla, sigue con otro. Se la puedes enviar con **Archivos**, que funciona aunque no se vea la pantalla. Para saber cuál usa, pulsa el nombre del equipo en la barra de la sesión y mira **Vídeo**.
+- **Windows lo borra o dice que es un virus.** Es una falsa alarma: Windows desconfía de los programas nuevos sin firmar, y más si manejan otro equipo. Comprueba en **Ajustes → Programa** que usas la versión 1.2 o una posterior, porque la 1.0 llevaba otro programa comprimido dentro, como hacen muchos virus. Si vuelve a pasar, [envía el archivo a Microsoft](https://www.microsoft.com/wdsi/filesubmission) como «Software developer» y elige «Incorrectly detected as malware/malicious». No desactives el antivirus.
 - **«…contesta por Tailscale, pero no deja conectar».** El otro equipo tiene una versión anterior de Puente: pon la misma en los dos.
 - **La imagen se ve, pero los clics no hacen nada en algunas ventanas.** Son ventanas abiertas como administrador: instala el servicio.
 - **Cualquier otra cosa.** El registro está en **Ajustes → Programa → Abrir la carpeta de datos y registro**.
 
 ## Actualizar o quitar
 
-- Para actualizar, cierra Puente desde el menú de su icono junto al reloj y sustituye `Puente.exe`. Si vienes de la 1.1, borra `PuenteRed.exe`, que ya no se usa; la sesión de Tailscale se conserva. Usa la misma versión en los dos equipos: la necesitan para conectar por número, para Tailscale y para copiar archivos sin abrir la pantalla. Si tienes el servicio, pulsa después **Actualizar el servicio** en Ajustes.
+- Para actualizar, cierra Puente desde el menú de su icono junto al reloj y sustituye `Puente.exe`. Si vienes de la 1.1, borra `PuenteRed.exe`, que ya no se usa; la sesión de Tailscale se conserva. Usa la misma versión en los dos equipos: la necesitan para conectar por número, para Tailscale y para copiar archivos sin abrir la pantalla. La 1.2 y la 1.3 se entienden entre sí. Si tienes el servicio, pulsa después **Actualizar el servicio** en Ajustes.
 - Para quitarlo, desactiva Tailscale en Ajustes para que el equipo salga de tu cuenta, desinstala el servicio desde ahí mismo y borra `Puente.exe` y la carpeta `%LOCALAPPDATA%\Puente`. Si permitiste el acceso en el cortafuegos, borra también sus reglas: «Puente» si fue en el aviso de Windows, «Puente (escritorio remoto)» si fue en el de Puente.
 
 ## Compilar y probar

@@ -434,12 +434,15 @@ namespace Puente.Video
         }
 
         public void Touch() { dirty = true; }
+        /// <summary>La captura se pierde, como al cambiar la resolucion: hay que abrir otra.</summary>
+        public volatile bool Lose;
 
         public CaptureResult Next(IntPtr target, IntPtr targetRtv, int timeoutMs, CursorState cursor)
         {
             double limit = Clock.Ms + timeoutMs;
             while (true)
             {
+                if (Lose) return CaptureResult.Lost;
                 double now = Clock.Ms;
                 if ((Moving || Noise || Scroll != 0 || dirty) && now >= nextAt) break;
                 if (now >= limit) return CaptureResult.Timeout;

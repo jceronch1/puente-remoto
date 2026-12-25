@@ -42,7 +42,10 @@ namespace Puente.Viewer
         Renderer renderer;
         MfDecoder decoder;
         int epoch = -1, desktopWidth, desktopHeight, streamWidth, streamHeight;
-        bool waitingKey, drawn;
+        Codec codec;
+        byte[] display;           // el ultimo aviso Display, para rehacerlo todo si falla la tarjeta de este equipo
+        bool waitingKey, drawn, blank;
+        int faults, silent; double faultAt; // fallos del decodificador e imagenes seguidas que se ha tragado
         byte[] mask = new byte[0];
         readonly byte[] row = new byte[1088 * 3 + 1];
         readonly byte[] tile = new byte[1088 * 64 * 4];
@@ -52,6 +55,7 @@ namespace Puente.Viewer
         readonly Queue<double> shown = new Queue<double>();
         readonly Queue<double> delays = new Queue<double>();
         int exactTiles;
+        int restarts; double restartAt; // veces seguidas que el otro equipo empieza de cero sin que salga video, y la ultima
 
         /// <summary>Confirma un fotograma: serie y milisegundos desde que llego.</summary>
         public Action<uint, double> Ack;
@@ -63,6 +67,8 @@ namespace Puente.Viewer
         public double ClockOffset;
         /// <summary>Se llama tras presentar cada imagen (pruebas).</summary>
         public Action Presented;
+        /// <summary>Solo para pruebas: con el siguiente fotograma falla el decodificador (1) o la tarjeta grafica (2).</summary>
+        public volatile int TestFault;
 
         public VideoPlayer(IntPtr hwnd, int width, int height)
         {
@@ -72,6 +78,13 @@ namespace Puente.Viewer
 
         public int DesktopWidth { get { return desktopWidth; } }
         public int DesktopHeight { get { return desktopHeight; } }
+
+        /// <summary>
+        /// El otro equipo empieza de cero una y otra vez y no llega ningun video. Asi se quedan las versiones anteriores a la 1.3
+        /// cuando les falla el codificador: de su pantalla solo se ven trozos sueltos.
+        /// </summary>
+        public bool HostFails { get { lock (shown) return restarts >= 6 && Clock.Ms - restartAt < 5000; } }
+        void Restarted(bool again) { lock (shown) { restarts = again ? restarts + 1 : 0; restartAt = Clock.Ms; } }
 
         // ------------------------------------------------------------ desde otros hilos
 
@@ -159,10 +172,16 @@ namespace Puente.Viewer
                     }
                     try
                     {
-                        if (clear) { epoch = -1; DisposeDecoder(); }
-                        if (gpu == null) { gpu = Gpu.CreateBest(); renderer = new Renderer(gpu, hwnd, w, h); if (desktopWidth > 0) renderer.SetDesktop(desktopWidth, desktopHeight); }
+                        if (clear) { epoch = -1; DisposeDecoder(); display = null; Restarted(false); }
+                        if (gpu == null)
+                        {
+                            gpu = Gpu.CreateBest(); renderer = new Renderer(gpu, hwnd, w, h);
+                            if (display != null) Display(new Reader(display, 1, display.Length));
+                            else if (desktopWidth > 0) renderer.SetDesktop(desktopWidth, desktopHeight);
+                        }
                         double captured = 0;
                         if (has) captured = Handle(item);
+                        if (TestFault == 2) { TestFault = 0; throw new InvalidOperationException("Prueba de fallo de la tarjeta"); }
                         // Si hay mas fotogramas esperando, solo se presenta el ultimo.
                         if (last && (drawn || view))
                         {
@@ -179,9 +198,10 @@ namespace Puente.Viewer
                     {
                         Log.Error("Vídeo", e);
                         DisposeDecoder(); DisposeGpu();
-                        epoch = -1;
+                        epoch = -1; blank = true;
                         if (++failures > 5) { if (Failed != null) Failed("No se puede mostrar el vídeo en este equipo: " + e.Message); return; }
                         Thread.Sleep(100 * failures);
+                        Restarted(false); // si vuelve a empezar es porque se le pide
                         if (NeedKey != null) NeedKey();
                     }
                     finally { if (has) item.P.Dispose(); }
@@ -201,7 +221,13 @@ namespace Puente.Viewer
             Reader r = a.P.Read();
             switch (a.P.Type)
             {
-                case Msg.Display: Display(r); return 0;
+                case Msg.Display:
+                    display = new byte[a.P.Size]; Buffer.BlockCopy(a.P.Data, 0, display, 0, display.Length);
+                    blank = false; // lo que sigue trae la imagen entera
+                    Restarted(true);
+                    if (restarts == 6) Log.Warn("El otro equipo empieza de cero una y otra vez, sin llegar a enviar vídeo");
+                    Display(r);
+                    return 0;
                 case Msg.Video: return Video(r, a.At);
                 case Msg.Exact: return Exact(r, a.At);
             }
@@ -212,19 +238,28 @@ namespace Puente.Viewer
         {
             int e = r.U8(); r.U8();
             int w = r.U16(), h = r.U16();
-            var codec = (Codec)r.U8();
+            var format = (Codec)r.U8();
             int sw = r.U16(), sh = r.U16();
-            encoderName = r.Str(256);
+            string name = r.Str(256);
+            if (name != encoderName) Log.Info("El otro equipo codifica con: " + name);
+            encoderName = name;
             if (w < 16 || h < 16 || w > 16384 || h > 16384 || sw < 16 || sh < 16 || sw > 8192 || sh > 8192) throw new InvalidDataException("Tamaño de pantalla no válido");
-            DisposeDecoder();
             bool changed = w != desktopWidth || h != desktopHeight;
-            desktopWidth = w; desktopHeight = h; streamWidth = sw; streamHeight = sh;
-            lock (shown) mask = new byte[(w + 63) / 64 * ((h + 63) / 64)];
+            desktopWidth = w; desktopHeight = h; streamWidth = sw; streamHeight = sh; codec = format;
+            lock (shown) { mask = new byte[(w + 63) / 64 * ((h + 63) / 64)]; exactTiles = 0; }
             renderer.SetDesktop(w, h);
-            decoder = MfDecoder.Create(gpu, codec, sw, sh, true, Draw);
-            decoderName = decoder.Hardware ? gpu.Name : "Software";
-            epoch = e; waitingKey = true;
+            NewDecoder();
+            epoch = e;
             if (changed && SizeChanged != null) SizeChanged(w, h);
+        }
+
+        // El de la tarjeta grafica, salvo que haya fallado dos veces seguidas: entonces, el de Windows por software.
+        void NewDecoder()
+        {
+            DisposeDecoder();
+            decoder = MfDecoder.Create(gpu, codec, streamWidth, streamHeight, faults < 2, Draw);
+            decoderName = decoder.Hardware ? gpu.Name : "Software";
+            waitingKey = true; silent = 0;
         }
 
         void Draw(ref DecodedFrame f) { renderer.DrawVideo(ref f, streamWidth, streamHeight); drawn = true; }
@@ -243,19 +278,27 @@ namespace Puente.Viewer
                 if (!waitingKey)
                 {
                     TileMap.ReadMask(r, mask, mask.Length);
+                    // Las baldosas exactas se perdieron con la tarjeta: mejor las del video que dejarlas en negro.
+                    if (blank) { for (int i = 0; i < mask.Length; i++) mask[i] = 1; blank = false; }
                     int exact = 0;
                     for (int i = 0; i < mask.Length; i++) if (mask[i] == 0) exact++;
                     exactTiles = exact;
                     renderer.SetMask(mask);
-                    try { decoder.Decode(r.Data, r.Pos, r.Remaining, (long)(captured * 10000)); }
+                    try
+                    {
+                        if (TestFault == 1) { TestFault = 0; throw new NativeException("Prueba de fallo del decodificador", -1); }
+                        silent = decoder.Decode(r.Data, r.Pos, r.Remaining, (long)(captured * 10000)) > 0 ? 0 : silent + 1;
+                        if (silent > 20) throw new NativeException("No entrega imágenes", 0);
+                        if (silent == 0 && restarts > 0) Restarted(false);
+                    }
                     catch (NativeException ex)
                     {
                         // Flujo danado o decodificador en mal estado: se empieza de nuevo con un fotograma clave.
                         gpu.CheckAlive();
                         Log.Warn("Decodificador reiniciado: " + ex.Message);
-                        DisposeDecoder();
-                        decoder = MfDecoder.Create(gpu, Codec.H264, streamWidth, streamHeight, true, Draw);
-                        waitingKey = true;
+                        if (faults < 2) faults = at - faultAt > 60000 ? 1 : faults + 1;
+                        faultAt = at;
+                        NewDecoder(); Restarted(false);
                         if (NeedKey != null) NeedKey();
                     }
                     if ((flags & 2) == 0) result = captured;

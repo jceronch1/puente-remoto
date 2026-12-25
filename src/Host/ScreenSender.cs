@@ -32,7 +32,7 @@ namespace Puente.Host
         Thread thread;
 
         volatile ViewOptions options;
-        volatile bool stopping, keyWanted = true;
+        volatile bool stopping, keyWanted = true, viewerLost;
         volatile int optionsSerial;
 
         Gpu gpu;
@@ -48,6 +48,9 @@ namespace Puente.Host
         HostStatus status = HostStatus.Normal;
         string sentMonitors = "";
         double bytesPerTile = 1500, nextExactAt, nextBitrateAt, nextReachAt;
+        int errors, stuckProgress;
+        double stuck, stuckAt;
+        bool renew; // falta preparar un codificador
 
         /// <summary>Rectangulo de la pantalla que se esta viendo, en coordenadas del escritorio.</summary>
         public event Action<RECT> ScreenChanged;
@@ -63,7 +66,8 @@ namespace Puente.Host
         public void Start() { thread = Util.Start("Pantalla", ThreadPriority.AboveNormal, Run); }
 
         public void Update(ViewOptions o) { options = o; optionsSerial++; link.Wake(); }
-        public void NeedKey() { keyWanted = true; link.Wake(); }
+        /// <summary>El visor se ha quedado sin imagen, o sin poder seguir el video.</summary>
+        public void NeedKey() { viewerLost = true; link.Wake(); }
         public void Acked(uint s, double held) { link.Acked(s, held); }
 
         // ------------------------------------------------------------ ciclo de vida
@@ -73,7 +77,6 @@ namespace Puente.Host
             Win32.timeBeginPeriod(1);
             // Mientras haya alguien conectado, ni suspender el equipo ni apagar la pantalla.
             Win32.SetThreadExecutionState(unchecked((int)0x80000000) | 1 | 2);
-            int errors = 0;
             try
             {
                 while (!stopping)
@@ -81,15 +84,17 @@ namespace Puente.Host
                     try
                     {
                         if (!Open()) { link.Wait(200); continue; }
-                        double t = Clock.Ms;
                         Pump();
-                        if (Clock.Ms - t > 3000) errors = 0;
                     }
                     catch (Exception e)
                     {
                         if (stopping || channel.Closed) break;
-                        Log.Error("Pantalla", e);
-                        errors++;
+                        bool encoder = e is EncoderException, alive = gpu != null && gpu.Alive;
+                        Log.Error(encoder ? "Codificador" : "Pantalla", e);
+                        // Si la tarjeta se ha caido con el codificador trabajando, puede haber sido el.
+                        if (pipe != null && (encoder || !alive)) pipe.BlameEncoder(e, encoder && alive);
+                        if (encoder && alive) { renew = true; continue; } // lo demas funciona: se sigue al momento con otro codificador
+                        if (++errors >= 3) SetStatus(HostStatus.Trouble, e.Message);
                         DisposePipe(); DisposeGpu(); // la tarjeta puede haberse reiniciado: se empieza de cero
                         link.Wait(Math.Min(100 * errors, 2000));
                     }
@@ -128,15 +133,16 @@ namespace Puente.Host
                 Action<RECT> h = ScreenChanged;
                 if (h != null) h(list[index].Bounds);
             }
-            SetStatus(HostStatus.Normal);
+            if (status != HostStatus.Trouble) SetStatus(HostStatus.Normal);
 
             if (pipe != null && (pipeGpu != gpu || pipe.Width != capture.Width || pipe.Height != capture.Height)) DisposePipe();
             if (pipe == null)
             {
                 pipe = new ScreenPipeline(gpu, capture.Width, capture.Height, OnEncoded);
                 pipeGpu = gpu;
-                Configure();
+                renew = true;
             }
+            if (renew) Configure();
             return true;
         }
 
@@ -179,10 +185,17 @@ namespace Puente.Host
                 lock (frames) frames.Clear();
             }
             pipe.Configure(Codec.H264, scale, Math.Max(options.Fps, 30), bitrate, !TestSoftware);
-            pipe.Tiles.Reset(Clock.Ms);
             quality.Total = (double)pipe.StreamWidth * pipe.StreamHeight;
+            stuckProgress = -1; renew = false;
+            Announce();
+        }
+
+        // Describe la imagen y la envia entera: el visor empieza de cero, o ha perdido la que tenia.
+        void Announce()
+        {
+            pipe.Tiles.Reset(Clock.Ms);
             var p = Packet.Create(Msg.Display);
-            p.U8(epoch).U8(options.Monitor).U16(pipe.Width).U16(pipe.Height).U8((int)pipe.Codec).U16(pipe.StreamWidth).U16(pipe.StreamHeight).Str(pipe.EncoderName);
+            p.U8(epoch).U8(options.Monitor).U16(pipe.Width).U16(pipe.Height).U8((int)pipe.Codec).U16(pipe.StreamWidth).U16(pipe.StreamHeight).Str(pipe.EncoderName, 256);
             channel.Send(Lane.Video, p);
             keyWanted = true;
         }
@@ -202,8 +215,7 @@ namespace Puente.Host
         void Pump()
         {
             int serial = optionsSerial, monitor = options.Monitor;
-            double interval = Interval();
-            double nextAt = 0, lastSubmit = 0, lastChange = 0, capturedAt = Clock.Ms;
+            double nextAt = 0, lastSubmit = 0, lastChange = 0, capturedAt = Clock.Ms, begun = capturedAt;
 
             while (!stopping)
             {
@@ -211,14 +223,19 @@ namespace Puente.Host
                 {
                     serial = optionsSerial;
                     quality.Mode = options.Quality;
-                    interval = Interval();
                     if (options.Monitor != monitor && TestSource == null) return;
                 }
                 double now = Clock.Ms;
+                if (errors > 0 && now - begun > 3000) { errors = 0; if (status == HostStatus.Trouble) SetStatus(HostStatus.Normal); }
                 Rescale(now);
+                if (viewerLost) { viewerLost = false; Announce(); }
+                double interval = Interval();
 
+                pipe.CheckEncoder();
+                bool full = pipe.Pending >= 3;
+                if (full) Stuck(now);
                 // Nada de colas: si el visor aun no ha confirmado lo anterior, se espera y luego se envia lo mas nuevo.
-                if (!link.HasRoom(interval) || pipe.Pending >= 3) { link.Wait(4); if (channel.Closed) return; continue; }
+                if (full || !link.HasRoom(interval)) { link.Wait(4); if (channel.Closed) return; continue; }
                 double wait = nextAt - now;
                 if (wait >= 1) { Thread.Sleep((int)wait); continue; }
 
@@ -241,6 +258,12 @@ namespace Puente.Host
                 AdjustBitrate(now);
                 CheckReach(now);
 
+                if (!pipe.CanEncode)
+                {
+                    if (SendPlain(capturedAt)) nextAt = Math.Max(nextAt + interval, now + interval * 0.6);
+                    else if (keyWanted) link.Wait(2);
+                    continue;
+                }
                 if (pipe.Tiles.Waiting > 0 && !keyWanted && SendCold(capturedAt) && pipe.Tiles.Waiting == 0)
                 {
                     nextAt = Math.Max(nextAt + interval, now + interval * 0.6);
@@ -260,12 +283,12 @@ namespace Puente.Host
                         // Lo que no se mueve queda perfecto aunque en otra parte haya un video en marcha.
                         if (!key && !repeat) SendExact(now, true, (int)(interval * 2));
                     }
-                    else link.Wait(2);
+                    else { if (pipe.HasImage) Stuck(now); link.Wait(2); }
                     continue;
                 }
 
                 // Pantalla en calma: vaciar el codificador, afinar lo que salio ligero y mandar las baldosas exactas.
-                if (pipe.Pending > 0 && now - lastSubmit > 60) { Submit(now, false, quality.RoughQp, 0, true); lastSubmit = now; }
+                if (pipe.Pending > 0 && now - lastSubmit > 60) { if (!Submit(now, false, quality.RoughQp, 0, true)) Stuck(now); lastSubmit = now; }
                 else if (!RefineByVideo()) SendExact(now, now - lastChange < 150, 384);
                 else if (now - lastSubmit > Math.Max(interval, 30) && Submit(now, false, quality.RefineQp(link.Rate * 80), 0, true)) lastSubmit = now;
                 if (coding && r == CaptureResult.Timeout) Thread.Sleep(1);
@@ -282,6 +305,15 @@ namespace Puente.Host
             double rate = link.Rate;
             if (video > rate * 60 && inexact * bytesPerTile < video * 1.3) return false;
             return quality.RefineQp(rate * 80) <= quality.RoughQp - 3;
+        }
+
+        // El codificador ni admite ni entrega nada. El tiempo se suma a trozos, para no achacarle una pausa de todo el equipo.
+        void Stuck(double now)
+        {
+            int progress = pipe.EncoderProgress;
+            stuck = progress != stuckProgress ? 0 : stuck + Math.Min(now - stuckAt, 50);
+            stuckProgress = progress; stuckAt = now;
+            if (stuck > 2500) pipe.GiveUpEncoder();
         }
 
         double Interval() { return 1000.0 / Math.Min(options.Fps, pipe.HardwareEncoder ? 144 : 30); }
@@ -344,6 +376,18 @@ namespace Puente.Host
             return true;
         }
 
+        // Sin ningun codificador que funcione, todo va sin perdida: lo mas nuevo de cada baldosa, al ritmo que admite la conexion.
+        bool SendPlain(double captured)
+        {
+            if (!pipe.HasImage) return false;
+            if (keyWanted) { keyWanted = false; pipe.Tiles.Reset(Clock.Ms); }
+            List<TileRect> list = pipe.Tiles.TakeWaiting((int)Util.Clamp(link.Rate * 30 / bytesPerTile, 2, 96));
+            if (list.Count == 0) return false;
+            Packet p = NewExact(captured);
+            EmitExact(p, pipe.WriteExact(p, list), true);
+            return true;
+        }
+
         void SendExact(double now, bool busy, int most)
         {
             if (pipe.Tiles.Inexact == 0 || now < nextExactAt) return;
@@ -378,7 +422,7 @@ namespace Puente.Host
         // Windows no deja que un programa normal maneje las ventanas abiertas como administrador: mejor explicarlo.
         void CheckReach(double now)
         {
-            if (service || TestSource != null || now < nextReachAt) return;
+            if (service || TestSource != null || now < nextReachAt || status == HostStatus.Trouble) return;
             nextReachAt = now + 1000;
             SetStatus(Integrity.ForegroundIsHigher() ? HostStatus.ControlDenied : HostStatus.Normal);
         }
@@ -397,7 +441,7 @@ namespace Puente.Host
         // vuelve con las baldosas exactas en cuanto la imagen se detiene.
         void Rescale(double now)
         {
-            if (!link.Known) return;
+            if (!link.Known || !pipe.CanEncode) return;
             double rate = link.Rate;
             if (rate < 170) { if (slowSince == 0) slowSince = now; } else slowSince = 0;
             if (rate > 420) { if (fastSince == 0) fastSince = now; } else fastSince = 0;
@@ -441,12 +485,12 @@ namespace Puente.Host
             channel.Send(Lane.Control, p);
         }
 
-        void SetStatus(HostStatus s)
+        void SetStatus(HostStatus s, string why = "")
         {
             if (s == status) return;
             status = s;
             var p = Packet.Create(Msg.Status);
-            p.U8((int)s).Str("");
+            p.U8((int)s).Str(why, 512);
             channel.Send(Lane.Control, p);
         }
 

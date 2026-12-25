@@ -36,6 +36,7 @@ namespace Puente.Native
         public const int S_OK = 0;
         public const int E_INVALIDARG = unchecked((int)0x80070057);
         public const int E_ACCESSDENIED = unchecked((int)0x80070005);
+        public const int E_UNEXPECTED = unchecked((int)0x8000FFFF);
         public const int DXGI_ERROR_NOT_FOUND = unchecked((int)0x887A0002);
         public const int DXGI_ERROR_UNSUPPORTED = unchecked((int)0x887A0004);
         public const int DXGI_ERROR_DEVICE_REMOVED = unchecked((int)0x887A0005);
