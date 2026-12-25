@@ -21,7 +21,10 @@ Escritorio remoto y copia de archivos entre equipos con Windows, al estilo de An
 Hace falta Windows 11 de 64 bits. En Windows 10 debería funcionar, pero no está comprobado.
 
 1. Descarga [Puente.exe](https://github.com/jceronch1/puente-remoto/raw/main/dist/Puente.exe) en los dos equipos y guárdalo en una carpeta fija.
-2. Ábrelo. No está firmado, así que Windows puede avisar: pulsa **Más información** y **Ejecutar de todas formas**.
+2. Ábrelo. No está firmado, así que Windows puede avisar la primera vez. Pulsa **Más información** y, en la ventana que sale después, **Ejecutar de todas formas**:
+
+   <img src="imagenes/aviso-1.png" width="48%" alt="Aviso «Windows protegió su PC»: pulsa Más información"> <img src="imagenes/aviso-2.png" width="48%" alt="El mismo aviso con la aplicación Puente.exe: pulsa Ejecutar de todas formas">
+
 3. En el equipo al que quieres entrar, permite el acceso si Windows pregunta por el cortafuegos.
 
 Usa la misma versión en los dos equipos.
