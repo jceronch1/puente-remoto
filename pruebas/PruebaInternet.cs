@@ -20,6 +20,7 @@ namespace Puente.Pruebas
             string what = args.Length > 0 ? args[0] : "";
             if (what == "publica") Public();
             if (what == "real") Real(args.Contains("6"), args.Contains("4"));
+            if (what == "reposo") Resting();
             if (what == "" || what == "enlace") Links(args.Length > 1 ? args[1] : "");
             if (what == "" || what == "encuentro") Meetings(args.Length > 1 ? args[1] : "");
             if (what == "casos") Cases(args.Length > 1 ? args[1] : "");
@@ -227,7 +228,7 @@ namespace Puente.Pruebas
         static void Cases(string only)
         {
             PruebaSesion.Prepare(); Log.Console = Environment.GetEnvironmentVariable("PUENTE_LOG") != null;
-            var all = new Action[] { Interrupted, NewAddress, Reopened, Rejected, Nearer, Remembered, OtherNetwork, Copying };
+            var all = new Action[] { Interrupted, NewAddress, Reopened, Rejected, Nearer, Remembered, OtherNetwork, Copying, Missing };
             try { int k; if (int.TryParse(only, out k)) all[k](); else all.ToList().ForEach(x => x()); } finally { PruebaSesion.CleanUp(); }
         }
 
@@ -314,6 +315,40 @@ namespace Puente.Pruebas
             }
         }
 
+        // Se busca por Internet sin que nadie lo haya pedido: lo que se cuenta cuando no aparece tiene que servirle a cualquiera.
+        static void Missing()
+        {
+            Console.WriteLine("Un equipo que no aparece");
+            using (var m = new Mundo())
+            {
+                m.Abrir(); const string Nobody = "123456789"; var said = new List<string>(); double t = Clock.Ms;
+                using (var v = new PruebaSesion.View(Nobody, "x", a => { a.Internet = true; a.Find = n => null; }))
+                {
+                    v.Client.Changed += delegate { lock (said) said.Add(v.Client.Phase + ": " + v.Client.Detail); };
+                    bool end = v.WaitEnd(30000); t = Clock.Ms - t; string why = v.Client.Detail;
+                    Check(string.Format("un número que no tiene nadie: lo dice en {0:0.0} s", t / 1000), end && t < 9000 && why.Contains("no aparece ni en esta red ni por Internet"));
+                    Check("y qué mirar en el otro equipo", why.Contains("con Puente abierto") && why.Contains("«Usarlo también desde Internet»") && v.Client.Advice == Advice.None);
+                    lock (said) Check("mientras, cuenta lo que hace", said.Contains("Connecting: Buscándolo en esta red y por Internet…"));
+                }
+                // Guardados por su direccion, donde ahora no hay nadie o hay otro.
+                using (var v = new PruebaSesion.View("127.0.0.1:1", "x", a => { a.Internet = true; a.Find = n => null; a.Others.Add(Nobody); }))
+                    Check("si estaba guardado por su dirección, dice lo mismo", v.WaitEnd(30000) && v.Client.Detail.Contains("no aparece ni en esta red ni por Internet"));
+                using (var otro = PruebaSesion.NewHost("vecino", null))
+                using (var v = new PruebaSesion.View("127.0.0.1:" + otro.Port, "x", a => { a.Internet = true; a.Find = n => null; a.Tag = Crypto.Random(8); a.Others.Add(Nobody); }))
+                    Check("y si allí contesta otro equipo, eso es lo que cuenta", v.WaitEnd(30000) && v.Client.DifferentHost);
+                using (var v = new PruebaSesion.View("127.0.0.1:1", "x", a => { a.Find = n => null; a.Others.Add(Nobody); }))
+                    Check("con Internet apagado, ofrece buscarlo por su número", v.WaitEnd(30000) && v.Client.Advice == Advice.Internet);
+                using (var v = new PruebaSesion.View("127.0.0.1:1", "x", a => a.Find = n => null))
+                    Check("si no se sabe su número, no lo ofrece", v.WaitEnd(30000) && v.Client.Advice == Advice.None);
+                m.Llama.Cortada = true; t = Clock.Ms;
+                using (var v = m.Ver())
+                {
+                    bool end = v.WaitEnd(30000); t = Clock.Ms - t;
+                    Check(string.Format("sin salida a esa red, lo dice en {0:0.0} s", t / 1000), end && t < 12000 && v.Client.Detail.Contains("desde aquí no se le puede buscar por Internet") && v.Client.Advice == Advice.Tailscale);
+                }
+            }
+        }
+
         static void Remembered()
         {
             Console.WriteLine("Lo que se recuerda de la red pública");
@@ -321,7 +356,9 @@ namespace Puente.Pruebas
             using (var m = new Mundo())
             {
                 Doorway.Folder = folder; m.Abrir(); m.Host.Dispose();
-                Check("se guarda al cerrar", PruebaSesion.Until(5000, () => File.Exists(file) && new FileInfo(file).Length > 200)); byte[] good = File.ReadAllBytes(file);
+                // En esta red de 80 equipos puede no haber ocho encendidos cerca de la clave; se guarda desde cuatro, de 26 bytes cada uno.
+                bool saved = PruebaSesion.Until(5000, () => File.Exists(file) && new FileInfo(file).Length > 4 * 26); byte[] good = File.ReadAllBytes(file);
+                Check("se guarda al cerrar: " + good.Length / 26 + " equipos", saved);
                 Doorway.Forget(); Dht.TestEntrances = new List<Ep>(); double t = Clock.Ms; m.Abrir();
                 Check(string.Format("y la próxima vez entra sin las entradas conocidas, en {0:0.0} s", (Clock.Ms - t) / 1000), m.Host.Internet.State == InternetHost.Phase.Ready); m.Host.Dispose(); Thread.Sleep(500);
                 Dht.TestEntrances = m.Entradas; var azar = new Random(5); int bad = 0;
@@ -418,6 +455,40 @@ namespace Puente.Pruebas
                         }
                         if (!ready) Check("IPv" + (v6 ? 6 : 4) + ": no se llega a la red pública", false);
                     }
+                }
+            }
+            finally { Datagrams.TestOpen = null; PruebaSesion.CleanUp(); }
+        }
+
+        // Un puerto de verdad que cuenta lo que pasa por el, cabeceras incluidas.
+        sealed class Counted : Datagrams
+        {
+            readonly UdpPort port = new UdpPort(); public long Sent, Got;
+            public Counted() { port.Received = (f, d, n) => { Interlocked.Add(ref Got, n + (f.Six ? 48 : 28)); Action<Ep, byte[], int> h = Received; if (h != null) h(f, d, n); }; }
+            public override bool Has(bool v6) { return port.Has(v6); }
+            public override int Port(bool v6) { return port.Port(v6); }
+            public override void Send(Ep to, byte[] data, int size) { Interlocked.Add(ref Sent, size + (to.Six ? 48 : 28)); port.Send(to, data, size); }
+            public override void Dispose() { port.Dispose(); }
+        }
+
+        // Lo que cuesta dejarse encontrar sin que llame nadie, en la red publica de verdad y con un numero al azar: es lo que hacen
+        // todos los equipos mientras tienen Puente abierto.
+        static void Resting()
+        {
+            PruebaSesion.Prepare(); Counted c = null; const int Seconds = 45; System.Diagnostics.Process p = System.Diagnostics.Process.GetCurrentProcess();
+            try
+            {
+                using (Host.HostServer s = PruebaSesion.NewHost("reposo", null))
+                {
+                    Thread.Sleep(2000); GC.Collect(); p.Refresh(); long memory = p.PrivateMemorySize64;
+                    Datagrams.TestOpen = side => c = new Counted(); Doorway.Forget(); s.Settings.InternetEnabled = true; s.Apply();
+                    if (!PruebaSesion.Until(20000, () => s.Internet.State == InternetHost.Phase.Ready)) { Check("se llega a la red pública", false); return; }
+                    Thread.Sleep(2500); long search = c.Sent + c.Got, sent = c.Sent, got = c.Got; double t = Clock.Ms;
+                    p.Refresh(); TimeSpan cpu = p.TotalProcessorTime;
+                    Thread.Sleep(Seconds * 1000); p.Refresh(); t = (Clock.Ms - t) / 1000;
+                    double up = (c.Sent - sent) / t, down = (c.Got - got) / t, day = ((up + down) * 86400 + search * 86400.0 / 660) / 1048576;
+                    Console.WriteLine("  cada búsqueda, una cada 11 minutos: {0:0} KB; el resto del tiempo: {1:0} bytes/s de subida y {2:0} de bajada; en un día entero, {3:0} MB; procesador, {4:0.00} % de un núcleo; memoria, {5:0.0} MB más", search / 1024.0, up, down, day, (p.TotalProcessorTime - cpu).TotalMilliseconds / (t * 10), (p.PrivateMemorySize64 - memory) / 1048576.0);
+                    Check("en reposo apenas gasta", day < 120);
                 }
             }
             finally { Datagrams.TestOpen = null; PruebaSesion.CleanUp(); }

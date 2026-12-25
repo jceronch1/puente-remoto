@@ -31,7 +31,7 @@ namespace Puente.Pruebas
 
         static void Check(string n, bool ok) { PruebaRed.Check(n, ok); }
 
-        /// <summary>Todas las ventanas, o solo una parte: principal, sesion o copias.</summary>
+        /// <summary>Todas las ventanas, o solo una parte: principal, internet, sesion o copias. Con guia, la imagen de su portada.</summary>
         public static int Inside(string folder, string part)
         {
             images = Path.GetFullPath(folder); Directory.CreateDirectory(images);
@@ -205,9 +205,8 @@ namespace Puente.Pruebas
             holder.Child = null;
             if (p != null) p.Child = e;
         }
-        static void Save(Visual v, double w, double h, string name, SessionWindow session)
+        static void Save(Visual v, double w, double h, string name, SessionWindow session, double k = 1.5)
         {
-            const double k = 1.5;
             var d = new DrawingVisual();
             using (DrawingContext c = d.RenderOpen())
             {
@@ -266,6 +265,7 @@ namespace Puente.Pruebas
 
             var shell = new Shell(app, s, book);
             shell.OpenAccess(); shell.ShowMain();
+            if (part == "guia") Cover(shell);
             if (part == "" || part == "principal") { Main(shell, s); ServiceViews(shell, s); SettingsPages(shell, s); }
             if (part == "" || part == "internet") { Internet(shell, s); TailscaleViews(shell, s); }
             if (part == "" || part == "sesion") { Session(shell, s, book); DialogsAndNotices(); }
@@ -277,6 +277,27 @@ namespace Puente.Pruebas
 
         static void Add(AddressBook b, string name, string address, string tag, string used) { var h = new SavedHost(); h.Name = name; h.Address = address; h.Tag = tag; h.LastUsed = used; h.Macs.Add("00-11-22-33-44-55"); b.Hosts.Add(h); }
         static FoundHost Found(string name, string ip, string tag, string id) { var f = new FoundHost(); f.Name = name; f.Address = IPAddress.Parse(ip); f.Tag = tag; f.Id = id; f.Port = 21900; return f; }
+
+        // La portada de la guia: la ventana principal recien estrenada, con nombres, numeros y contrasena de ejemplo.
+        static void Cover(Shell shell)
+        {
+            MainWindow m = shell.Main; var home = (FrameworkElement)m.Content; const double W = 976, H = 624;
+            using (var net = new RedSimulada())
+            {
+                RedSimulada.Casa casa = net.Nueva("casa"); Dht.TestEntrances = net.Publica(80, 0.6, false); Doorway.Forget(); Datagrams.TestOpen = side => net.Abrir(casa);
+                shell.AccessSettingsChanged(true);
+                shell.Book.Hosts.Clear(); MainWindow.TestFound.Clear();
+                Add(shell.Book, "PC-SALON", "987654321", "AAAAAAAAAAA=", "2026-12-25T10:00:00"); Add(shell.Book, "PC-OFICINA", "246813579", "BBBBBBBBBBA=", "2026-12-24T10:00:00");
+                MainWindow.TestFound.Add(Found("PC-SALON", "192.168.1.20", "AAAAAAAAAAA=", "987654321")); m.RefreshHosts();
+                m.Width += W - home.ActualWidth; m.Height += H - home.ActualHeight;
+                bool on = Wait(15000, () => Get<TextBlock>(m, "IdNote").Text == "Funciona en esta red y desde Internet." && !Get<Button>(m, "IdLink").IsVisible);
+                System.Windows.Input.FocusManager.SetFocusedElement(System.Windows.Input.FocusManager.GetFocusScope(Get<TextBox>(m, "To")), null); System.Windows.Input.Keyboard.ClearFocus(); Pump(400);
+                Get<TextBlock>(m, "Computer").Text = "MI-PC"; Get<TextBlock>(m, "Id").Text = "123 456 789"; Get<TextBlock>(m, "Password").Text = "abcd 2345"; Get<TextBlock>(m, "Address").Text = "192.168.1.8";
+                m.UpdateLayout(); Check(string.Format("portada de {0} x {1}", home.ActualWidth, home.ActualHeight), on && home.ActualWidth == W && home.ActualHeight == H);
+                Save(home, W, H, "portada", null, 2);
+            }
+            Datagrams.TestOpen = null; Dht.TestEntrances = null; Doorway.Forget();
+        }
 
         static void Main(Shell shell, Settings s)
         {
@@ -341,13 +362,21 @@ namespace Puente.Pruebas
             {
                 RedSimulada.Casa easy = net.Nueva("facil"), hard = net.Nueva("dificil", c => c.PuertoPorDestino = true), far = net.Nueva("lejos"), at = easy;
                 Dht.TestEntrances = net.Publica(80, 0.6, false); Doorway.Forget(); Datagrams.TestOpen = side => net.Abrir(at);
+                shell.AccessSettingsChanged(true);
+                Check("recién estrenado se prepara solo, sin pulsar nada", s.InternetEnabled && !s.InternetChosen && Wait(2000, () => note.Text == "Funciona en esta red. Preparándolo para Internet…" && !link.IsVisible));
+                Check("y ya funciona desde Internet", Wait(15000, () => note.Text == "Funciona en esta red y desde Internet." && !link.IsVisible));
+                Check("al señalarlo explica qué red usa y dónde se apaga", (note.ToolTip as string ?? "").Contains("BitTorrent") && ((string)note.ToolTip).Contains("Ajustes"));
+                Shot(m, "principal-estreno");
+                shell.ShowSettings(1); var first = app.Windows.OfType<SettingsWindow>().First(); Click(Get<CheckBox>(first, "Internet"));
+                Check("se apaga en los ajustes, y queda apuntado", !s.InternetEnabled && s.InternetChosen && !Settings.Load(s.Folder, false).InternetEnabled && Wait(2000, () => link.IsVisible && note.Text == "Funciona en esta red, sin configurar nada."));
+                first.Close(); Doorway.Forget();
                 OnDialog(delegate(Window d)
                 {
                     Shot(d, "dialogo-internet");
                     Check("antes de activarlo explica qué red usa y qué se verá en ella", Texts(d).Exists(x => x.Contains("BitTorrent") && x.Contains("la dirección de Internet de este equipo, pero no su número")));
                     d.Close();
                 });
-                Click(link); Check("si no se acepta, no se activa", !s.InternetEnabled);
+                Click(link); Check("si después no se acepta, sigue apagado", !s.InternetEnabled);
                 OnDialog(d => Click(ButtonWith(d, "Activar")));
                 Click(link); Check("un clic y queda activado", s.InternetEnabled && shell.Access.State.InternetEnabled);
                 Check("mientras busca la red, lo dice", Wait(2000, () => note.Text == "Funciona en esta red. Preparándolo para Internet…" && !link.IsVisible));
@@ -362,11 +391,12 @@ namespace Puente.Pruebas
                 Check("con un router difícil lo avisa, y propone Tailscale", Wait(15000, () => state.Text.Contains("cambia de puerto con cada conexión")) && Wait(2000, () => note.Text.EndsWith("el router de aquí lo pone difícil.") && (string)link.Content == "Usar también Tailscale"));
                 Shot(m, "principal-internet-dificil");
                 Click(on); hard.Cortada = true; Doorway.Forget(); Click(on);
-                Check("si esta red no lo permite, lo explica", Wait(30000, () => state.Text.StartsWith("Desde esta red no se llega a la red pública")) && Wait(2000, () => note.Text.Contains("No se llega a la red")));
+                Check("si esta red no lo permite, lo explica", Wait(30000, () => state.Text.StartsWith("Desde esta red no se llega a la red pública")) && Wait(2000, () => note.Text.Contains("Desde Internet ahora no")));
+                Shot(m, "principal-internet-cerrado");
                 Shot(w, "ajustes-internet-cerrado"); w.Close();
 
-                // Un numero que no esta en esta red, sin haber activado Internet.
-                s.InternetEnabled = false; shell.AccessSettingsChanged(true); at = easy; Doorway.Forget(); Datagrams.TestOpen = side => net.Abrir(side ? far : easy);
+                // Un numero que no esta en esta red, para quien ha apagado Internet.
+                s.ChooseInternet(false); shell.AccessSettingsChanged(true); at = easy; Doorway.Forget(); Datagrams.TestOpen = side => net.Abrir(side ? far : easy);
                 using (HostServer h = PruebaSesion.NewHost("lejos", x => x.InternetEnabled = true))
                 {
                     Wait(15000, () => h.Internet.State == InternetHost.Phase.Ready);
@@ -383,9 +413,21 @@ namespace Puente.Pruebas
                     Wait(3000, () => v.Surface.Player.Stats().Fps > 0); Shot(v, "sesion-internet");
                     v.Close(); Wait(5000, () => shell.Sessions.Count == 0);
                     shell.Book.Hosts.RemoveAll(x => x.Number() == h.Settings.DeviceId); shell.Book.Save();
+                    // Uno guardado por su direccion, que aqui no vale, tambien con Internet apagado.
+                    s.ChooseInternet(false); shell.AccessSettingsChanged(true);
+                    var away = new SavedHost(); away.Name = "Portátil de Marta"; away.Address = "127.0.0.1:1"; away.Others.Add(h.Settings.DeviceId); away.Tag = h.Settings.DeviceTag; away.Password = s.Protect(h.TemporaryPassword); away.Macs.Add("00-11-22-33-44-55");
+                    v = shell.Connect(away); advice = Get<Button>(v, "Advice");
+                    Check("a uno guardado por su dirección también ofrece buscarlo por Internet", Wait(12000, () => advice.IsVisible && (string)advice.Content == "Buscarlo por Internet"));
+                    Shot(v, "sesion-buscar-guardado");
+                    OnDialog(d => Click(ButtonWith(d, "Activar"))); Click(advice);
+                    Check("y así entra", Wait(20000, () => v.Client != null && v.Client.Phase == Phase.Active) && v.Client.RouteText == "Directa por Internet");
+                    v.Close(); Wait(5000, () => shell.Sessions.Count == 0);
+                    shell.Book.Hosts.RemoveAll(x => x.Number() == h.Settings.DeviceId); shell.Book.Save();
                     // Un numero que no tiene nadie.
                     shell.Connect("123456789"); v = shell.Sessions[0]; Get<PasswordBox>(v, "Secret").Password = "x"; Click(v, "Enter"); advice = Get<Button>(v, "Advice");
+                    Check("mientras busca, dice dónde", Wait(3000, () => Get<TextBlock>(v, "PanelTitle").Text.StartsWith("Conectando") && Get<TextBlock>(v, "PanelText").Text == "Buscándolo en esta red y por Internet…")); Shot(v, "sesion-buscando");
                     Check("si tampoco está en Internet, dice qué comprobar", Wait(30000, () => Get<TextBlock>(v, "PanelTitle").Text == "No se ha podido conectar") && Get<TextBlock>(v, "PanelText").Text.Contains("no aparece ni en esta red ni por Internet") && !advice.IsVisible);
+                    Shot(v, "sesion-no-aparece");
                     v.Close(); Wait(5000, () => shell.Sessions.Count == 0);
                     // Los dos routers cambian de puerto: no hay camino directo.
                     easy.PuertoPorDestino = far.PuertoPorDestino = true;
@@ -395,7 +437,7 @@ namespace Puente.Pruebas
                     Click(advice); Check("y lleva a sus ajustes", app.Windows.OfType<SettingsWindow>().Any(x => Get<FrameworkElement>(x, "Page1").IsVisible));
                     app.Windows.OfType<SettingsWindow>().First().Close(); v.Close(); Wait(5000, () => shell.Sessions.Count == 0);
                 }
-                s.InternetEnabled = false; shell.AccessSettingsChanged(true); m.Refresh();
+                s.ChooseInternet(false); shell.AccessSettingsChanged(true); m.Refresh();
             }
             Datagrams.TestOpen = null; Dht.TestEntrances = null; Doorway.Forget();
         }
@@ -470,7 +512,10 @@ namespace Puente.Pruebas
             w.Select(1); Shot(w, "ajustes-con-servicio-internet");
             Check("ni qué servidor usa el equipo", Get<FrameworkElement>(w, "InternetNote").IsVisible && !Get<FrameworkElement>(w, "Hub").IsVisible && !Get<FrameworkElement>(w, "RelayBlock").IsVisible && Get<TextBlock>(w, "RelayState").Text.StartsWith("Conectado a tu servidor."));
             w.Close();
-            set.Invoke(shell, new object[] { real }); shell.Main.Refresh();
+            Datagrams.TestOpen = side => null; s.InternetEnabled = true; s.InternetChosen = false; bool alone = shell.SearchesInternet; s.ChooseInternet(true);
+            Check("si el servicio tiene apagado Internet, desde aquí solo se busca cuando alguien lo pide", !shell.Access.State.InternetEnabled && !alone && shell.SearchesInternet);
+            s.InternetChosen = false; set.Invoke(shell, new object[] { real });
+            Check("y sin servicio, siempre", shell.SearchesInternet); Datagrams.TestOpen = null; shell.Main.Refresh();
 
             var its = Settings.Load(Path.Combine(PruebaSesion.Folder, "del-servicio"), true); its.ServerEnabled = true; its.Save();
             var own = new SettingsWindow(its, new FakeService { Hub = true });
@@ -510,7 +555,7 @@ namespace Puente.Pruebas
             w = app.Windows.OfType<SettingsWindow>().First();
             Check("se abre por «Por Internet»", Get<FrameworkElement>(w, "Page1").IsVisible && !Get<FrameworkElement>(w, "Page0").IsVisible);
             TextBlock tail = Get<TextBlock>(w, "TailscaleState"); CheckBox own = Get<CheckBox>(w, "Tail");
-            Check("ofrece los números por Internet y Tailscale, los dos apagados", Get<CheckBox>(w, "Internet").IsChecked == false && own.IsVisible && own.IsChecked == false && !tail.IsVisible && !Get<TextBlock>(w, "InternetState").IsVisible);
+            Check("ofrece los números por Internet, encendidos, y Tailscale, apagado", Get<CheckBox>(w, "Internet").IsChecked == true && own.IsVisible && own.IsChecked == false && !tail.IsVisible && !Get<TextBlock>(w, "InternetState").IsVisible);
             Shot(w, "ajustes-internet");
             Func<string, string> says = delegate(string status) { string old = tail.Text; Tailscale.TestStatus = () => status; Private(w, "tailNext", 0.0); Wait(4000, () => tail.Text != old); return tail.Text; };
             Check("si Tailscale ya está instalado y en marcha, usa ese", says(PruebaRed.Status("Running")) == "Ya tienes Tailscale instalado y en marcha en este equipo, y Puente lo usa. Ahora no hay ningún otro con Windows encendido en tu cuenta." && !own.IsVisible);

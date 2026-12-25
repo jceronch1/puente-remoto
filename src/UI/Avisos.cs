@@ -94,7 +94,7 @@ namespace Puente.UI
         /// <summary>Explica que es usar los numeros por Internet y pregunta si activarlo.</summary>
         public static bool AskInternet(Window owner)
         {
-            return Confirm(owner, "¿Usar los números también por Internet?", "Los equipos se localizarán en la red pública de BitTorrent y se conectarán directamente entre ellos, sin cuentas ni servidores. Hay que activarlo en los dos.\n\n"
+            return Confirm(owner, "¿Usar los números también por Internet?", "Los equipos se localizarán en la red pública de BitTorrent y se conectarán directamente entre ellos, sin cuentas ni servidores. Tiene que estar activado en los dos, como viene de fábrica.\n\n"
                 + "En esa red se verá la dirección de Internet de este equipo, pero no su número ni su nombre. No todas las redes lo permiten: en el trabajo, pregunta antes.", "Activar");
         }
 

@@ -6,14 +6,14 @@ Escritorio remoto y copia de archivos entre equipos con Windows, al estilo de An
 
 ![Ventana principal, con el número y la contraseña de este equipo y la lista de los demás](imagenes/principal.png)
 
-*El número y la contraseña de la imagen son de ejemplo.*
+*Los nombres, los números y la contraseña de la imagen son de ejemplo.*
 
 ## Qué hace
 
 - Ver y manejar otro PC, con sonido y portapapeles compartido.
 - Copiar archivos y carpetas en los dos sentidos, también sin abrir la pantalla. Si se corta, la copia sigue donde estaba.
-- Encontrar los equipos de tu red sin configurar nada.
-- Conectar desde fuera de tu red de tres maneras: directamente, con Tailscale o con un servidor tuyo.
+- Conectar por el número en la misma red y desde otra, sin configurar nada.
+- En las redes que no lo permitan, conectar con Tailscale o con un servidor tuyo.
 - Entrar sin nadie delante, con una contraseña permanente y un servicio de Windows opcional.
 
 ## Instalación
@@ -28,12 +28,12 @@ Usa la misma versión en los dos equipos.
 
 ## Uso
 
-### Conectar en la misma red
+### Conectar
 
 1. En el otro equipo, mira su **número** y su **contraseña temporal**.
 2. En el tuyo, escribe el número, pulsa **Conectar** y pon la contraseña.
 
-La próxima vez lo tendrás en **Tus equipos**. Durante la sesión, Ctrl+Alt+Intro pone la pantalla completa.
+Es igual si los dos están en la misma red o en redes distintas. La próxima vez lo tendrás en **Tus equipos**. Durante la sesión, Ctrl+Alt+Intro pone la pantalla completa.
 
 ### Copiar archivos
 
@@ -47,13 +47,12 @@ En el equipo al que quieres entrar, abre **Ajustes → Acceso a este equipo**, p
 
 ![Ajustes de acceso a este equipo](imagenes/ajustes.png)
 
-### Conectar desde Internet
+### Si desde otra red no conecta
 
-Actívalo en **Ajustes → Por Internet**, igual en los dos equipos:
+Fuera de tu red, los equipos se localizan en la red pública de BitTorrent y se conectan directamente entre ellos. No todas las redes lo permiten. Para esas hay otras dos maneras en **Ajustes → Por Internet**, que se activan igual en los dos equipos:
 
 | Manera | Cuándo conviene |
 |---|---|
-| **Sin cuentas ni servidores** | Lo primero que conviene probar. No todas las redes lo permiten |
 | **Con Tailscale** | Conecta casi siempre. Hay que iniciar sesión con la misma cuenta en los dos, pero no instalar nada más |
 | **Con un servidor tuyo** | Uno de tus PC, o un Linux con [rele.py](rele/rele.py) |
 
@@ -63,7 +62,8 @@ Los pasos de cada una están en la [guía](LEEME.md#entrar-desde-internet).
 
 - La contraseña no viaja por la red (SRP-6a) y todo va cifrado (AES-256-GCM).
 - Tras varios fallos seguidos hay que esperar para volver a probar.
-- Si dejas un equipo accesible desde Internet, pon una contraseña permanente larga.
+- Quien sepa tu número puede llegar desde Internet hasta la petición de contraseña. Si pones una permanente, que sea larga.
+- Mientras Puente está abierto, la dirección de Internet del equipo se ve en la red pública de BitTorrent; su número y su nombre, no. Viene así de fábrica. Se apaga en **Ajustes → Por Internet**, por ejemplo si en tu trabajo no se permite BitTorrent.
 - Nadie ha auditado el código y no hay segundo factor.
 
 ## Estado

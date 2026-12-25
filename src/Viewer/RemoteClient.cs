@@ -126,7 +126,12 @@ namespace Puente.Viewer
                     final = !everActive || (e.Status != AuthStatus.Locked && e.Status != AuthStatus.Busy);
                     if (everActive && PasswordRejected) failure = "La contraseña del otro equipo ha cambiado.";
                 }
-                catch (SocketException e) { failure = NetText.Describe(e); Unreachable = e.SocketErrorCode != SocketError.ConnectionRefused; }
+                catch (SocketException e)
+                {
+                    failure = NetText.Describe(e); Unreachable = e.SocketErrorCode != SocketError.ConnectionRefused;
+                    // Guardado por su direccion, pero se sabe su numero: con el se le puede buscar fuera de aqui.
+                    if (!access.Internet && access.Relay == "" && access.Others.Exists(IsNumber)) Advice = Advice.Internet;
+                }
                 catch (Exception e)
                 {
                     failure = e.Message;
@@ -155,6 +160,7 @@ namespace Puente.Viewer
         static bool IsNumber(string address) { try { return Target.Parse(address, 1).Id != null; } catch (FormatException) { return false; } }
 
         const string ByInternet = "internet"; // en lugar de una direccion: buscar su numero en la red publica
+        static readonly Func<string> byInternet = () => ByInternet;
 
         /// <summary>Un sitio donde buscarlo y cuanto esperar para empezar, por si antes contesta en el anterior (ms).</summary>
         sealed class Place { public int Wait; public Func<string> Where; public Place(int wait, Func<string> where) { Wait = wait; Where = where; } }
@@ -173,7 +179,7 @@ namespace Puente.Viewer
                 l.Add(new Place(0, () => access.Find(number)));
                 foreach (string o in direct) { string a = o; l.Add(new Place(150, () => a)); }
                 if (access.Relay != "" || !internet) l.Insert(Math.Min(l.Count, working != null ? 3 : 2), new Place(direct.Count > 0 ? 300 : 450, () => access.Address));
-                if (internet) l.Insert(Math.Min(l.Count, working != null ? 3 : 2), new Place(300, () => ByInternet));
+                if (internet) l.Insert(Math.Min(l.Count, working != null ? 3 : 2), new Place(300, byInternet));
                 if (access.Locate != null) l.Add(new Place(150, access.Locate));
                 return l;
             }
@@ -183,7 +189,7 @@ namespace Puente.Viewer
             if (number != null || access.Locate != null) l.Add(new Place(600, () => located = (number == null ? null : access.Find(number)) ?? (access.Locate == null ? null : access.Locate())));
             foreach (string o in direct) { string a = o; l.Add(new Place(600, () => a)); }
             if (number != null && access.Relay != "") l.Add(new Place(600, () => number));
-            if (internet) l.Add(new Place(600, () => ByInternet));
+            if (internet) l.Add(new Place(600, byInternet));
             return l;
         }
 
@@ -196,7 +202,10 @@ namespace Puente.Viewer
             List<Place> places = Places();
             var gate = new object(); var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var ready = new Queue<KeyValuePair<string, List<Route>>>();
-            int next = 0, pending = 0; double last = 0; bool over = false; Exception main = null, other = null;
+            int next = 0, pending = 0; double last = 0; bool over = false; string doing = "";
+            // Si nada funciona, que contar: lo que ha pasado con quien contestaba en su direccion; si no contestaba nadie, lo que dice
+            // haberlo buscado por Internet, que explica que comprobar; si no, lo de su direccion o su servidor, y si no, lo demas.
+            Exception answered = null, sought = null, main = null, other = null;
             try
             {
                 while (true)
@@ -207,10 +216,11 @@ namespace Puente.Viewer
                         while (ready.Count == 0)
                         {
                             if (stopping) throw new ObjectDisposedException("RemoteClient");
-                            if (next == places.Count && pending == 0) throw main ?? other ?? new SocketException((int)SocketError.TimedOut);
+                            if (next == places.Count && pending == 0) throw answered ?? sought ?? main ?? other ?? new SocketException((int)SocketError.TimedOut);
                             if (next < places.Count && (pending == 0 || Clock.Ms >= last + places[next].Wait))
                             {
                                 Func<string> place = places[next++].Where; pending++; last = Clock.Ms;
+                                if (place == byInternet && !everActive) Set(Phase.Connecting, doing = "Buscándolo en esta red y por Internet…");
                                 Util.Start("Camino", ThreadPriority.Normal, delegate
                                 {
                                     string at = null; List<Route> r = null; Exception error = null;
@@ -227,8 +237,8 @@ namespace Puente.Viewer
                                     {
                                         pending--;
                                         if (r != null && over) CloseAll(r); else if (r != null) ready.Enqueue(new KeyValuePair<string, List<Route>>(at, r));
-                                        if (error is OldVersionException) main = error;
-                                        else if (error != null) { if (!(main is OldVersionException) && (at == access.Address || (at == ByInternet && access.Relay == ""))) main = error; else other = other ?? error; }
+                                        if (error is OldVersionException) answered = error;
+                                        else if (error != null) { if (at == ByInternet && access.Relay == "") sought = error; else if (at == access.Address) main = error; else other = other ?? error; }
                                         Monitor.PulseAll(gate);
                                     }
                                 });
@@ -250,8 +260,8 @@ namespace Puente.Viewer
                     catch (Exception e)
                     {
                         if (stopping || e is AuthException) throw; // una contrasena rechazada no mejora por otro camino
-                        lock (gate) if (got.Key == access.Address) main = e; else other = other ?? e;
-                        if (!everActive) Set(Phase.Connecting, "");
+                        lock (gate) if (got.Key == access.Address) answered = answered ?? e; else other = other ?? e;
+                        if (!everActive) Set(Phase.Connecting, doing);
                     }
                 }
             }

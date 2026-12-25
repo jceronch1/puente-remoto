@@ -375,7 +375,7 @@ namespace Puente.UI
             a.Address = host.Address; a.Password = pw;
             // El mismo servidor con el que se deja encontrar este equipo; con el servicio, el suyo.
             if (here.Meeting != "") { a.Relay = here.Meeting; a.RelayKey = here.MeetingKey; } else { a.Relay = s.RelayAddress; a.RelayKey = s.UnprotectText(s.RelayKey); }
-            a.Internet = s.InternetEnabled || here.InternetEnabled;
+            a.Internet = shell.SearchesInternet;
             if (host.Tag != "") a.Tag = Convert.FromBase64String(host.Tag);
             string tag = host.Tag;
             if (tag != "") a.Locate = () => Discovery.Locate(tag);
@@ -408,7 +408,7 @@ namespace Puente.UI
             {
                 case Phase.Connecting:
                     if (Clock.Ms < wakingUntil) Panel(true, null, "Encendiendo " + name + "…", "Puede tardar un par de minutos. En cuanto responda, se abrirá la sesión.");
-                    else Panel(true, null, "Conectando con " + name + "…", "");
+                    else Panel(true, null, "Conectando con " + name + "…", client.Detail);
                     Offer(null, false, "Cancelar"); break;
                 case Phase.Checking: Panel(true, null, "Comprobando la contraseña…", ""); Offer(null, false, "Cancelar"); break;
                 case Phase.Waiting: Panel(true, null, "Esperando permiso", "Alguien tiene que aceptar la conexión en la pantalla de " + name + "."); Offer(null, false, "Cancelar"); break;

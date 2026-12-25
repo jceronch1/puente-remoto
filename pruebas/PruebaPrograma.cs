@@ -97,7 +97,7 @@ namespace Puente.Pruebas
         {
             PruebaSesion.Prepare();
             string data = Path.Combine(PruebaSesion.Folder, "datos de prueba");
-            Settings s = Settings.Load(data, false); s.AccessEnabled = false; s.Discoverable = false; s.Save();
+            Settings s = Settings.Load(data, false); s.AccessEnabled = false; s.Discoverable = false; s.ChooseInternet(false); s.Save(); // es el programa de verdad: que no salga de aqui
             string background = "--datos \"" + data + "\" --segundo-plano";
 
             using (Process p = Start("--ayuda", true)) { string text = p.StandardOutput.ReadToEnd(); Check("--ayuda", p.WaitForExit(5000) && p.ExitCode == 0 && text.Contains("escritorio remoto") && text.Contains("--conectar NÚMERO") && text.Contains("--archivos NÚMERO")); }

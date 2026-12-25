@@ -87,7 +87,11 @@ namespace Puente.Net
         /// <summary>En las pruebas que no simulan Internet, no se sale a el.</summary>
         public static bool Allowed { get { return TestOpen != null || !Host.HostServer.LoopbackOnly; } }
 
-        public static Datagrams Open(bool host) { return TestOpen != null ? TestOpen(host) : new UdpPort(); }
+        public static Datagrams Open(bool host)
+        {
+            if (!Allowed) throw new SocketException((int)SocketError.NetworkDown);
+            return TestOpen != null ? TestOpen(host) : new UdpPort();
+        }
     }
 
     sealed class UdpPort : Datagrams

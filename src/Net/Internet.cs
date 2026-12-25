@@ -66,6 +66,7 @@ namespace Puente.Net
         static byte[] memory; static double savedAt; static string loadedFrom;
         /// <summary>Donde se recuerdan equipos de la red publica entre un arranque y otro.</summary>
         public static string Folder;
+        public const string MemoryName = "internet.bin";
 
         public Doorway(bool host, byte[] secret)
         {
@@ -73,7 +74,7 @@ namespace Puente.Net
             Reader r = null;
             lock (memoryGate)
             {
-                if (memory == null && Folder != null && loadedFrom != Folder) { loadedFrom = Folder; try { memory = File.ReadAllBytes(Path.Combine(Folder, "internet.bin")); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+                if (memory == null && Folder != null && loadedFrom != Folder) { loadedFrom = Folder; try { memory = File.ReadAllBytes(Path.Combine(Folder, MemoryName)); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
                 if (memory != null) r = new Reader(memory, 0, memory.Length);
             }
             for (int i = 0; i < 2; i++)
@@ -98,7 +99,7 @@ namespace Puente.Net
                     memory = new byte[p.Size]; Buffer.BlockCopy(p.Data, 0, memory, 0, p.Size);
                     if (Folder == null || (!now && Clock.Ms - savedAt < 600000 && savedAt != 0)) return;
                     savedAt = Clock.Ms;
-                    try { File.WriteAllBytes(Path.Combine(Folder, "internet.bin"), memory); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                    try { File.WriteAllBytes(Path.Combine(Folder, MemoryName), memory); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 }
             }
         }
@@ -475,8 +476,8 @@ namespace Puente.Net
                     if (found == 0 && knocker.Count > 0) found = now;
                     if (more && found > 0 && now - found > TurnMs && knocker.Wide && d.Networks[0].Spread) return null;
                     if (knocker.Count == 0 && (searching == 0 || now > limit)) throw neighbours == 0
-                        ? new RelayException("No se llega a la red pública con la que se buscan los equipos por Internet: puede que no haya conexión o que esta red no la permita.", Tail)
-                        : new RelayException("El equipo " + Target.FormatId(number) + " no aparece ni en esta red ni por Internet. Comprueba el número, y que en él Puente esté abierto y con los números activados por Internet, en sus ajustes.");
+                        ? new RelayException("El equipo " + Target.FormatId(number) + " no aparece en esta red, y desde aquí no se le puede buscar por Internet: o no hay conexión, o esta red no lo permite.", Tail)
+                        : new RelayException("El equipo " + Target.FormatId(number) + " no aparece ni en esta red ni por Internet. Comprueba el número, y que esté encendido y con Puente abierto. Si allí, debajo de su número, pone «Usarlo también desde Internet», púlsalo.");
                     if (now > limit || (searching == 0 && now - began > PatienceMs)) throw new RelayException("Se ha encontrado el equipo " + Target.FormatId(number) + " en Internet, pero los routers no dejan abrir un camino directo" + (difficult && neighbours > 0 ? " (el de esta red cambia de puerto con cada conexión)" : "") + "." + (Tail == Advice.None ? "" : " Con Tailscale en los dos, sí."), Tail);
                     wake.WaitOne(knocker.Work(call) ? 25 : 100);
                 }

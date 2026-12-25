@@ -53,7 +53,7 @@
       <StackPanel x:Name="Page1">
         <TextBlock Text="Conectar por Internet" Style="{DynamicResource Title}"/>
         <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Dim}" Margin="0,10,0,0"
-                   Text="Dentro de una misma red, el número de cada equipo funciona sin configurar nada. Para que funcione también desde otras, activa aquí lo mismo en los dos equipos."/>
+                   Text="El número de cada equipo funciona en su red y también desde otras, sin configurar nada. Para las redes donde no baste hay otras maneras de llegar: actívalas aquí, igual en los dos equipos."/>
         <Border x:Name="InternetNote" Background="{DynamicResource AccentSoft}" CornerRadius="10" Padding="14,12" Margin="0,16,0,0">
           <StackPanel>
             <TextBlock TextWrapping="Wrap" Text="Las conexiones a este equipo las atiende el servicio de Puente. Cómo se llega a él desde Internet se elige en sus ajustes, con permiso de administrador."/>
@@ -62,9 +62,9 @@
         </Border>
 
         <TextBlock Text="Sin cuentas ni servidores" Style="{DynamicResource Heading}" Margin="0,24,0,2"/>
-        <CheckBox x:Name="Internet" Style="{DynamicResource Switch}" Content="Usar los números también por Internet" Tag="Los equipos se localizan en la red pública de BitTorrent, se abren paso por sus routers y se conectan directamente entre ellos. Es lo primero que conviene probar."/>
+        <CheckBox x:Name="Internet" Style="{DynamicResource Switch}" Content="Usar los números también por Internet" Tag="Los equipos se localizan en la red pública de BitTorrent, se abren paso por sus routers y se conectan directamente entre ellos. Viene activado, y tiene que estarlo en los dos."/>
         <TextBlock x:Name="InternetState" TextWrapping="Wrap" Margin="0,8,0,0"/>
-        <TextBlock Style="{DynamicResource Small}" Margin="0,8,0,0" Text="En esa red se ve la dirección de Internet de este equipo, pero no su número ni su nombre, y por ella no pasa nada de lo que hagas al conectarte. No todas las redes lo permiten: en el trabajo, pregunta antes."/>
+        <TextBlock Style="{DynamicResource Small}" Margin="0,8,0,0" Text="En esa red se ve la dirección de Internet de este equipo, pero no su número ni su nombre, y por ella no pasa nada de lo que hagas al conectarte. Hay redes de trabajo que no la permiten: ahí, pregunta antes o apágalo."/>
 
         <TextBlock Text="Con Tailscale" Style="{DynamicResource Heading}" Margin="0,28,0,2"/>
         <CheckBox x:Name="Tail" Style="{DynamicResource Switch}" Content="Usar Tailscale en este equipo" Tag="Para cuando no se pueda abrir un camino directo: entonces pasa, cifrado, por sus servidores. No hay que instalar nada más. Solo hay que iniciar sesión una vez en cada equipo, con la misma cuenta."/>

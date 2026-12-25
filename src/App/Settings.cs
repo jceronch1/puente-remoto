@@ -28,7 +28,8 @@ namespace Puente.App
 
         // Por Internet: conexion directa buscandose en la red publica, Tailscale propio, puerto abierto en el router (UPnP) y
         // servidor (rele) donde se encuentran los equipos por su numero
-        public bool InternetEnabled;
+        public bool InternetEnabled = true;
+        public bool InternetChosen;       // alguien lo ha encendido o apagado: vale eso, y no lo que venga de fabrica
         public bool TailscaleEnabled;
         public bool OpenRouter;
         public bool RelayEnabled;         // dejar que encuentren a este equipo a traves del servidor
@@ -71,6 +72,9 @@ namespace Puente.App
             if (!Target.IsId(s.DeviceId)) { s.DeviceId = Target.NewId(); changed = true; }
             if (s.Port < 1 || s.Port > 65535) { s.Port = 21900; changed = true; }
             if (s.ServerPort < 1 || s.ServerPort > 65535) { s.ServerPort = RelayWire.DefaultPort; changed = true; }
+            // Hasta la 1.2 los numeros por Internet venian apagados. A quien no los uso nunca se le encienden; si hay algo recordado de
+            // esa red es que se usaron, y que se apagaron a proposito.
+            if (!s.InternetEnabled && !s.InternetChosen) { s.InternetChosen = File.Exists(Path.Combine(folder, Doorway.MemoryName)); s.InternetEnabled = !s.InternetChosen; changed = true; }
             if (changed) s.Save();
             return s;
         }
@@ -107,6 +111,9 @@ namespace Puente.App
             if (key == "") { ServerKey = Protect(key = ServerCode.NewKey()); Save(); }
             return key;
         }
+
+        /// <summary>Alguien enciende o apaga los numeros por Internet.</summary>
+        public void ChooseInternet(bool on) { InternetEnabled = on; InternetChosen = true; }
 
         public void SetPermanentPassword(string password)
         {

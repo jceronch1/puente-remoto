@@ -130,6 +130,7 @@ namespace Puente.UI
             root.Get<Button>("CopyId").Show(a.Id != "");
             signIn.Check(this, shell.Access);
             string link; Text("IdNote").Text = Reach(a, out link);
+            Text("IdNote").ToolTip = a.InternetEnabled ? "Los demás lo encuentran en la red pública de BitTorrent. En ella se ve la dirección de Internet\nde este equipo, pero no su número ni su nombre. Se apaga en Ajustes, en «Por Internet»." : null;
             root.Get<Button>("IdLink").Show(link != null); root.Get<Button>("IdLink").Content = link;
 
             string p = a.Password;
@@ -174,7 +175,7 @@ namespace Puente.UI
             }
             if (!a.InternetReady && !a.InternetFailed) return Here + ". Preparándolo para Internet…";
             link = "Usar también Tailscale";
-            return Here + (a.InternetFailed ? ". No se llega a la red con la que funcionaría desde Internet." : " y por Internet, aunque no desde todas las redes: el router de aquí lo pone difícil.");
+            return Here + (a.InternetFailed ? ". Desde Internet ahora no: o no hay conexión, o esta red no lo permite." : " y por Internet, aunque no desde todas las redes: el router de aquí lo pone difícil.");
         }
 
         void FixWarning()
@@ -231,7 +232,7 @@ namespace Puente.UI
             TextBlock none = Text("NoneFound");
             none.Show(others.Count == 0 && searched);
             none.Text = found.Count > 0 ? "No hay más equipos con Puente abierto."
-                : (tail ? "Ningún otro equipo de esta red ni de tu Tailscale tiene Puente abierto." : "Ningún otro equipo de esta red tiene Puente abierto.") + " Copia Puente.exe al otro equipo, ábrelo allí y aparecerá aquí.";
+                : (tail ? "Ningún otro equipo de esta red ni de tu Tailscale tiene Puente abierto." : "Ningún otro equipo de esta red tiene Puente abierto.") + " Copia Puente.exe al otro equipo y ábrelo: aparecerá aquí. Si está en otra red, escribe arriba su número.";
 
             // Las tarjetas solo se rehacen si cambia algo: hacerlo en cada busqueda quitaria el foco, y a veces un clic a medias.
             string now = string.Join("\n", mine.Select(h => string.Join("|", System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(h), h.Name, h.Address, string.Join(",", h.Others), found.Exists(x => Same(h, x))))) + "\n\n" + string.Join("\n", others.Select(x => string.Join("|", x.Name, x.Id, x.Where, x.Tag)));

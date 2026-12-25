@@ -263,7 +263,7 @@ namespace Puente.Pruebas
                 link.Cortar(); PruebaSesion.Until(30000, () => Finished(k));
                 Check(string.Format("una carpeta cortada en el archivo {0} de 30 sigue sola, sin preguntar por lo que ya llegó", had + 1), had > 5 && had < 29 && k.State == CopyState.Done && asked == 0 && Compare(parts, Path.Combine(whole, "trozos")) == null);
                 // Muchas veces y a toda velocidad: puede coincidir con una escritura en el disco.
-                string other = Path.Combine(folder, "otra"); Directory.CreateDirectory(other); int bad = 0; string left = "";
+                string other = Path.Combine(folder, "otra"); Directory.CreateDirectory(other); int bad = 0, atEnd = 0; string left = "";
                 using (var fast = new Copier("127.0.0.1:" + host.Port, host.TemporaryPassword))
                 {
                     fast.WaitActive(8000);
@@ -272,12 +272,12 @@ namespace Puente.Pruebas
                         j = fast.Files.Copy(upload, big, other); PruebaSesion.Until(8000, () => j.Done > 3L << 20 || Finished(j));
                         fast.Files.Cancel(j);
                         bool stopped = PruebaSesion.Until(5000, () => Finished(j)) && j.State == CopyState.Cancelled;
-                        if (stopped && PruebaSesion.Until(1000, () => Directory.GetFiles(other).Length == 0)) continue;
+                        if (stopped && PruebaSesion.Until(1000, () => Directory.GetFiles(other).Length == 0)) { if (j.Done == j.Total) atEnd++; continue; }
                         bad++; left = j.State + " " + j.Error + " " + string.Join(", ", Directory.GetFiles(other).Select(x => Path.GetFileName(x) + " " + Util.Size(new FileInfo(x).Length)));
                         foreach (string x in Directory.GetFiles(other)) File.Delete(x);
                     }
                 }
-                Check("cancelar 25 veces a medias no deja nada" + (bad == 0 ? "" : ": falla " + bad + " (" + left + ")"), bad == 0);
+                Check(string.Format("cancelar 25 veces a medias no deja nada, tampoco las {0} en que ya había llegado todo", atEnd) + (bad == 0 ? "" : ": falla " + bad + " (" + left + ")"), bad == 0);
             }
         }
 

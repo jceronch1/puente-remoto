@@ -2,13 +2,13 @@
 
 Escritorio remoto y copia de archivos entre equipos con Windows. Es un solo archivo, [Puente.exe](dist/Puente.exe), de 0,7 MB, que no se instala. Sirve para las dos partes: el equipo al que entras y el equipo desde el que entras.
 
-## Empezar en la misma red
+## Empezar
 
 1. Copia `Puente.exe` a una carpeta fija de cada equipo y ábrelo en los dos. No está firmado, así que Windows puede avisar la primera vez: pulsa «Más información» y «Ejecutar de todas formas».
 2. En el equipo al que quieres entrar, si Windows pregunta por el cortafuegos, permite el acceso. Si es Puente quien avisa de que el cortafuegos no deja llegar a otros equipos, pulsa **Permitir**.
-3. En el otro equipo, escribe el **número de 9 cifras** que muestra el primero, pulsa **Conectar** y pon su contraseña temporal. También puedes elegirlo en «En esta red».
+3. En el otro equipo, escribe el **número de 9 cifras** que muestra el primero, pulsa **Conectar** y pon su contraseña temporal. Si están en la misma red, también puedes elegirlo en «En esta red».
 
-El número de cada equipo es siempre el mismo, aunque cambie su dirección. Dentro de una misma red funciona sin configurar nada. Para usarlo desde otra, mira [Entrar desde Internet](#entrar-desde-internet).
+El número de cada equipo es siempre el mismo, aunque cambie su dirección. Funciona en la misma red y también [desde Internet](#entrar-desde-internet), sin configurar nada.
 
 Mientras alguien está conectado, el equipo controlado enseña siempre un aviso con un botón para desconectarlo.
 
@@ -38,14 +38,16 @@ El equipo tiene que estar encendido y no suspendido. Si admite el encendido por 
 
 ## Entrar desde Internet
 
-El número también sirve desde fuera de tu red. Hay dos maneras que no necesitan instalar nada y se activan en **Ajustes → Por Internet**, en los dos equipos. Puedes tener las dos a la vez: Puente usa la que funcione.
+El número también sirve desde fuera de tu red. La primera manera viene activada y las demás se añaden en **Ajustes → Por Internet**. Puedes tener varias a la vez: Puente usa la que funcione.
 
 ### Sin cuentas ni servidores
 
-1. En los dos equipos, activa **Usar los números también por Internet**. En la ventana principal es el enlace **Usarlo también desde Internet**.
-2. Conecta o copia archivos con el número, igual que en casa.
+Conecta o copia archivos con el número, igual que en casa. Los equipos se localizan en la red pública de BitTorrent, se abren paso por los routers sin cambiar nada en ellos y se conectan directamente.
 
-Los equipos se localizan en la red pública de BitTorrent, se abren paso por los routers sin cambiar nada en ellos y se conectan directamente. En esa red se ve la dirección de Internet de tu equipo, pero no su número ni su nombre. No todas las redes lo permiten: en el trabajo, pregunta antes.
+- **Qué se ve de tu equipo.** Mientras Puente está abierto, en esa red se ve su dirección de Internet, pero no su número ni su nombre.
+- **Qué gasta.** Unos 4 MB de datos por hora, aunque no se conecte nadie.
+- **Cómo se apaga.** En **Ajustes → Por Internet**, con **Usar los números también por Internet**. Hazlo si tienes los datos contados o si en tu trabajo no se permite BitTorrent: si no lo sabes, pregunta antes.
+- **Si el otro equipo tiene una versión anterior a la 1.3.** Ahí viene apagado: pulsa en él **Usarlo también desde Internet**, debajo de su número, o ponle la 1.3.
 
 No hay servidor de reserva, así que no funciona siempre. Puede fallar con datos móviles, en redes de empresa y con algunos operadores. En ese caso Puente lo dice y te ofrece Tailscale.
 
@@ -61,7 +63,7 @@ Tailscale es un servicio de otra empresa, gratis para uso personal. Si no se pue
 - Los dos equipos tienen que usar la misma versión de Puente.
 - Si ya tienes Tailscale instalado, Puente usa ese mientras esté en marcha. En el equipo al que entres sin nadie delante, activa en él **Preferences → Run unattended**: si no, [se desconecta al reiniciar](https://tailscale.com/kb/1088/run-unattended).
 
-Si tienes instalado el servicio de Puente, las dos cosas se activan en sus ajustes, que piden permiso de administrador.
+Si tienes instalado el servicio de Puente, tanto Tailscale como lo anterior se encienden y se apagan en sus ajustes, que piden permiso de administrador.
 
 ### Con uno de tus PC como servidor
 
@@ -117,8 +119,8 @@ También puedes escribir la dirección del otro equipo en lugar de su número:
 - Tras cinco fallos hay que esperar, cada vez más. Tras diez, la contraseña temporal cambia.
 - Si en la dirección de un equipo guardado contesta otro, Puente avisa antes de enviar nada.
 - En **Ajustes → Acceso a este equipo** puedes quitar el control, el portapapeles, los archivos o el sonido, o pedir confirmación en cada conexión.
-- Con los números por Internet, quien sepa el tuyo llega hasta la petición de contraseña, igual que con AnyDesk. Pon una permanente larga.
-- Nadie ha auditado el código y no hay segundo factor. Lo más prudente para dejar un equipo accesible desde Internet es usar solo Tailscale: ahí únicamente llegan los equipos de tu cuenta.
+- Quien sepa tu número llega desde Internet hasta la petición de contraseña, igual que con AnyDesk. Si pones una permanente, que sea larga.
+- Nadie ha auditado el código y no hay segundo factor. Lo más prudente para dejar un equipo accesible desde Internet es apagar en él los números por Internet y usar solo Tailscale: ahí únicamente llegan los equipos de tu cuenta.
 
 ## Rendimiento medido
 
@@ -135,7 +137,7 @@ Medido con los dos extremos en el mismo PC (Ryzen AI MAX+ 395) y conexiones simu
 
 Los milisegundos van de la captura en un equipo a la imagen en el otro. Con 2 Mb/s o menos, el movimiento se envía a la mitad de tamaño para que siga siendo fluido. Cuando la imagen se detiene, en todos los casos acaba siendo idéntica a la original.
 
-Copiar archivos no frena la pantalla: con una copia a 249 MB/s sigue a 60 imágenes/s. Por Internet sin servidores, en una línea simulada de 40 Mb/s copia a 4,4 MB/s. En reposo, el programa ocupa 38 MB de memoria y no usa procesador.
+Copiar archivos no frena la pantalla: con una copia a 249 MB/s sigue a 60 imágenes/s. Por Internet sin servidores, en una línea simulada de 40 Mb/s copia a 4,4 MB/s. En reposo, el programa ocupa unos 42 MB de memoria, apenas usa procesador (menos del 0,1 % de un núcleo) y gasta unos 4 MB de datos por hora para que lo encuentren desde Internet.
 
 ## Límites
 
@@ -153,9 +155,10 @@ Copiar archivos no frena la pantalla: con una copia a 249 MB/s sigue a 60 imáge
 ## Si algo falla
 
 - **El equipo no aparece en la lista.** Comprueba que los dos estén en la misma red y que no sea una wifi de invitados. Prueba a escribir su dirección a mano.
-- **«En esta red no hay ningún equipo con el número…».** Comprueba que en el otro equipo esté abierto Puente, con esta versión y sin el aviso del cortafuegos. Si está en otra red, pulsa **Buscarlo por Internet**.
-- **«…no aparece ni en esta red ni por Internet».** En el otro equipo tiene que estar abierto Puente, con **Usar los números también por Internet** activado.
+- **«…no aparece ni en esta red ni por Internet».** Comprueba el número, y que el otro equipo esté encendido, con Puente abierto y sin el aviso del cortafuegos. Si debajo de su número pone **Usarlo también desde Internet**, púlsalo.
 - **«…los routers no dejan abrir un camino directo».** Activa Tailscale en los dos equipos, con la misma cuenta.
+- **«…desde aquí no se le puede buscar por Internet» o «Desde Internet ahora no».** O no hay conexión a Internet, o la red en la que estás bloquea BitTorrent. Con Tailscale en los dos equipos suele funcionar.
+- **«En esta red no hay ningún equipo con el número…».** Has apagado los números por Internet y solo se ha buscado en tu red. Si el equipo está en otra, pulsa **Buscarlo por Internet**.
 - **Abres la versión nueva y sale la antigua, sin número.** La antigua seguía abierta: sal desde su icono, junto al reloj, y vuelve a abrir la nueva.
 - **«El equipo no responde».** Casi siempre es el cortafuegos: pulsa **Permitir** en el otro equipo.
 - **«Todo copiado menos…».** Suele ser un archivo abierto en otro programa. Ciérralo y pulsa la flecha circular de esa copia: solo se envía lo que falta.
@@ -167,7 +170,7 @@ Copiar archivos no frena la pantalla: con una copia a 249 MB/s sigue a 60 imáge
 
 ## Actualizar o quitar
 
-- Para actualizar, cierra Puente desde el menú de su icono junto al reloj y sustituye `Puente.exe`. Si vienes de la 1.1, borra `PuenteRed.exe`, que ya no se usa; la sesión de Tailscale se conserva. Usa la misma versión en los dos equipos: la necesitan para conectar por número, para Tailscale y para copiar archivos sin abrir la pantalla. La 1.2 y la 1.3 se entienden entre sí. Si tienes el servicio, pulsa después **Actualizar el servicio** en Ajustes.
+- Para actualizar, cierra Puente desde el menú de su icono junto al reloj y sustituye `Puente.exe`. Si vienes de la 1.1, borra `PuenteRed.exe`, que ya no se usa; la sesión de Tailscale se conserva. Usa la misma versión en los dos equipos: la necesitan para conectar por número, para Tailscale y para copiar archivos sin abrir la pantalla. La 1.2 y la 1.3 se entienden entre sí. Al pasar a la 1.3 se encienden los números por Internet, salvo que los hubieras apagado tú. Si tienes el servicio, pulsa después **Actualizar el servicio** en Ajustes.
 - Para quitarlo, desactiva Tailscale en Ajustes para que el equipo salga de tu cuenta, desinstala el servicio desde ahí mismo y borra `Puente.exe` y la carpeta `%LOCALAPPDATA%\Puente`. Si permitiste el acceso en el cortafuegos, borra también sus reglas: «Puente» si fue en el aviso de Windows, «Puente (escritorio remoto)» si fue en el de Puente.
 
 ## Compilar y probar

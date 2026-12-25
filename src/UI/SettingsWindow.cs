@@ -84,7 +84,7 @@ namespace Puente.UI
             root.Get<ContentControl>("RelaySpin").Content = Ui.Spinner(18);
             Btn("RelaySave").Click += delegate { SaveRelay(); };
             Btn("InternetService").Click += delegate { ServiceAction(); };
-            Switch("Internet", () => settings.InternetEnabled, v => settings.InternetEnabled = v, true);
+            Switch("Internet", () => settings.InternetEnabled, v => settings.ChooseInternet(v), true);
             CheckBox tail = root.Get<CheckBox>("Tail");
             tail.IsChecked = settings.TailscaleEnabled;
             tail.Click += delegate

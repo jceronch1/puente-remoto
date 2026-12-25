@@ -96,9 +96,12 @@ namespace Puente.UI
         public bool AskInternet(Window owner)
         {
             if (!Dialogs.AskInternet(owner)) return false;
-            Settings.InternetEnabled = true; AccessSettingsChanged(true);
+            Settings.ChooseInternet(true); AccessSettingsChanged(true);
             return true;
         }
+
+        /// <summary>Al conectar desde aqui, buscar tambien por Internet. Con el servicio vale lo que digan sus ajustes, salvo que aqui se haya pedido.</summary>
+        public bool SearchesInternet { get { return Datagrams.Allowed && (Access.State.InternetEnabled || (Settings.InternetEnabled && (Settings.InternetChosen || !Access.Service))); } }
 
         // ------------------------------------------------------------ ventanas
 

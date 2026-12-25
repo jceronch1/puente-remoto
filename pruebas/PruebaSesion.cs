@@ -70,7 +70,7 @@ namespace Puente.Pruebas
         public static HostServer NewHost(string name, Action<Settings> change)
         {
             Settings s = Settings.Load(Path.Combine(Folder, name), false);
-            s.Port = 0; s.Discoverable = false;
+            s.Port = 0; s.Discoverable = false; s.InternetEnabled = false; // de fabrica viene encendido: aqui, solo quien lo pida
             if (change != null) change(s);
             var h = new HostServer(s, false);
             h.Apply();

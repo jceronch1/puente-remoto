@@ -378,6 +378,9 @@ namespace Puente.Viewer
                 Send(Packet.Create(Msg.FileRequest).U32(id).U8((int)FileOp.Get).Str(source).I64(receiver.Offset));
                 while (!finished.WaitOne(200)) if (j.Cancel) { Send(Packet.Create(Msg.FileRequest).U32(id).U8((int)FileOp.Cancel).Bool(true)); receiver.Discard(); return true; }
                 if (end != FileResult.Done) { Send(Packet.Create(Msg.FileRequest).U32(id).U8((int)FileOp.Cancel).Bool(true)); throw new IOException(error); }
+                // Cancelada mientras llegaba el final: lo que hubiera en el destino se queda como estaba. Al cerrar, lo que llego entero vale.
+                bool closing; lock (gate) closing = disposed;
+                if (j.Cancel && !closing) { receiver.Discard(); return true; }
                 receiver.Finish();
                 return true;
             }

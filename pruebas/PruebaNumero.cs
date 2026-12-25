@@ -47,6 +47,27 @@ namespace Puente.Pruebas
             Settings s = old("");
             Check("al actualizar desde una versión sin número, el resto sigue igual", Target.IsId(s.DeviceId) && s.Port == 22000 && s.RelayAddress == "casa.example.com" && s.DeviceTag == "AAAAAAAAAAA=");
             Check("y si un servidor ya le había dado uno, lo mantiene", old("731402986").DeviceId == "731402986");
+            Factory();
+        }
+
+        // Los numeros por Internet vienen encendidos desde la 1.3; hasta entonces, apagados.
+        static void Factory()
+        {
+            Settings s = Settings.Load(In("nuevo"), false);
+            Check("recién estrenado, el número vale también por Internet sin activar nada", s.InternetEnabled && !s.InternetChosen);
+            s.ChooseInternet(false); s.Save();
+            Check("y quien lo apaga lo encuentra apagado la próxima vez", !Settings.Load(In("nuevo"), false).InternetEnabled && !Settings.Load(In("nuevo"), false).InternetEnabled);
+
+            Func<string, bool, bool, Settings> from = delegate(string name, bool on, bool used)
+            {
+                Directory.CreateDirectory(In(name)); if (used) File.WriteAllBytes(Path.Combine(In(name), Doorway.MemoryName), new byte[300]);
+                File.WriteAllText(Path.Combine(In(name), "ajustes.json"), "{\"Salt\": \"AAAAAAAAAAAAAAAAAAAAAA==\", \"DeviceTag\": \"AAAAAAAAAAA=\", \"DeviceId\": \"731402986\", \"InternetEnabled\": " + (on ? "true" : "false") + "}");
+                return Settings.Load(In(name), false);
+            };
+            s = from("sin-usar", false, false); bool lit = s.InternetEnabled && Settings.Load(s.Folder, false).InternetEnabled; s.ChooseInternet(false); s.Save();
+            Check("al venir de la 1.2, a quien no lo había usado nunca se le enciende, una sola vez", lit && !Settings.Load(s.Folder, false).InternetEnabled);
+            Check("a quien lo usó y lo apagó, no", !from("apagado", false, true).InternetEnabled && !Settings.Load(In("apagado"), false).InternetEnabled);
+            Check("y quien lo tenía encendido sigue igual", from("encendido", true, true).InternetEnabled && from("encendido-nuevo", true, false).InternetEnabled);
         }
 
         // ------------------------------------------------------------ misma red
@@ -225,7 +246,9 @@ namespace Puente.Pruebas
             Settings s = Settings.Load(In("invitado"), false); s.RelayEnabled = true; s.RelayAddress = "203.0.113.7:5000"; s.RelayKey = s.Protect("relé");
             string id = s.DeviceId, own = s.OwnKey(), device = Convert.ToBase64String(new byte[] { 1, 2, 3 }); s.DeviceKey = s.Protect(new byte[] { 1, 2, 3 }); s.ServerEnabled = true; s.Save();
             Installer.MoveSettings(s, In("servicio"), true);
-            Settings m = Settings.Load(In("servicio"), true);
+            Settings m = Settings.Load(In("servicio"), true); Check("el servicio se estrena también con los números por Internet", m.InternetEnabled);
+            Settings no = Settings.Load(In("invitado-sin"), false); no.ChooseInternet(false); Installer.MoveSettings(no, In("servicio-sin"), true);
+            Check("salvo que quien lo instala los tenga apagados", !Settings.Load(In("servicio-sin"), true).InternetEnabled);
             Check("el servicio conserva el número, el servidor y las claves", m.DeviceId == id && m.ServerEnabled && m.OwnKey() == own && m.RelayAddress == "203.0.113.7:5000" && m.UnprotectText(m.RelayKey) == "relé" && Convert.ToBase64String(m.Unprotect(m.DeviceKey)) == device);
         }
     }
